@@ -10,7 +10,6 @@ const folders = target ? [target] : [
   'rkrs_lead_notasks',
   'rkrs_activity_panel/widget',
   'rkrs_lead_distribution/widget',
-  'integration-packages/amocrm-pro-service/widget',
 ].map((folder) => path.join(root, folder));
 let deployment = readFileSync(path.join(source, 'deployment.js'), 'utf8');
 if (target) {

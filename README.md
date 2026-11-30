@@ -12,7 +12,7 @@
 | `rkrs_compact_fields/` | Удобные поля для карточек amoCRM | `python3 pack.py` |
 | `rkrs_advanced_fields/` | [Динамические поля для карточек amoCRM](rkrs_advanced_fields/README.md) | `python3 pack.py` |
 | `rkrs_lead_notasks/` | [Контроль карточек без задач](rkrs_lead_notasks/README.md) | `npm test`, `npm run check`; [сборка и подключение](rkrs_lead_notasks/MVP-SETUP.md) |
-| `integration-packages/amocrm-pro-service/` | [Полный интеграционный пакет](integration-packages/amocrm-pro-service/README.md) | `node --test verify.test.cjs`, `python3 pack.py` |
+| `rkrs_client_avatar/` | [Аватар в imBox от Ракурс](rkrs_client_avatar/README.md) | `python3 pack.py` |
 
 Для widget-app нужен Node.js 22.12+. Версии зависимостей и подробные параметры
 упаковки указаны в README каждого проекта. Установка пакетов и публикация
@@ -24,6 +24,6 @@
 и не хранятся в Git. Копии изображений внутри `widget/images/` нужны каждому
 самостоятельному пакету amoCRM.
 
-Для входа в компанию из настроек все установочные пакеты используют
+Виджеты с входом в компанию из настроек используют
 [общий модуль company-entry](shared/company-entry/README.md). При упаковке нужны
 `COMPANY_ENTRY_CORE_ORIGIN` и `COMPANY_ENTRY_FRONTEND_ORIGIN` с публичными HTTPS origins.

@@ -9,7 +9,6 @@ const packages = [
     'rkrs_lead_notasks.zip',
     'rkrs_activity_panel/widget-app/dist-package/rkrs-activity-prototype.zip',
     'rkrs_lead_distribution/widget-app/dist-package/rkrs-lead-distribution.zip',
-    'integration-packages/amocrm-pro-service/amocrm-pro-service-0.6.2.zip',
 ];
 function read(archive, file) {
     return execFileSync('unzip', ['-p', path.join(root, archive), file], { encoding: 'utf8' });
