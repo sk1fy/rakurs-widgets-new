@@ -1,0 +1,54 @@
+{
+    "widget": {
+        "name": "widget.name",
+        "description": "widget.description",
+        "short_description": "widget.short_description",
+        "version": "2.0.0",
+        "interface_version": 5,
+        "init_once": false,
+        "locale": [
+            "ru"
+        ],
+        "installation": true,
+        "support": {
+            "link": "https://web.whatsapp.com/send?phone=79214377886",
+            "email": "amo@rkrs.ru"
+        }
+    },
+    "locations": [
+        "everywhere",
+        "settings"
+    ],
+    "tour": {
+        "is_tour": true,
+        "tour_images": {
+            "ru": [
+                "/images/tour_01.png",
+                "/images/tour_02.png"
+            ]
+        },
+        "tour_description": "widget.tour_description"
+    },
+    "settings": {
+        "config": {
+            "name": "settings.config",
+            "type": "text",
+            "required": false
+        },
+        "phone": {
+            "name": "settings.phone",
+            "type": "text",
+            "required": false
+        },
+        "name": {
+            "name": "settings.name",
+            "type": "text",
+            "required": false
+        },
+        "countryName": {
+            "name": "settings.countryName",
+            "type": "text",
+            "required": false
+        }
+    }
+}

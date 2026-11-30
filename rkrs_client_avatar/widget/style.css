@@ -1,0 +1,116 @@
+/* Аватар клиента в imBox от Ракурс — префикс .rkrs-cav */
+
+.rkrs-cav-box {
+    overflow: hidden;
+}
+
+.rkrs-cav-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.rkrs-cav-initials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: .02em;
+    user-select: none;
+}
+
+/* Имя клиента рядом с номером беседы: одна строка, длинное — с многоточием, полное — в подсказке. */
+.rkrs-cav-name {
+    display: inline-block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 190px;
+    margin-left: 6px;
+    overflow: hidden;
+    color: #92989b;
+    font-size: 13px;
+    line-height: 18px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+/* ---------- окно виджета в amoМаркете после активации: «Меню amo», как у «Счётчика недозвонов» ----------
+   Тёмная тема amoCRM — .dark-theme (окна Маркета) и html[data-color-scheme="dark"]. */
+.rkrs-cav-settings { margin: 10px 0 20px; }
+.rkrs-cav-sum {
+    --sum-text: #363b44; --sum-text-2: #6b6d72; --sum-text-3: #92989b;
+    --sum-bg: #fff; --sum-bg-2: #f5f5f5; --sum-line: #e3e3e3;
+    --sum-blue: #4c8bf7; --sum-link: #0057a9;
+    display: flex; flex-direction: column;
+    border: 1px solid var(--sum-line); border-radius: 6px; overflow: hidden;
+    background: var(--sum-bg); color: var(--sum-text);
+    font: 14px/1.5 "PT Sans", "Helvetica Neue", Arial, sans-serif;
+}
+.dark-theme .rkrs-cav-sum, html[data-color-scheme="dark"] .rkrs-cav-sum {
+    --sum-text: #e5eaf3; --sum-text-2: #aab3bd; --sum-text-3: #7f8992;
+    --sum-bg: #1b2229; --sum-bg-2: #222b33; --sum-line: #2f3a44; --sum-link: #7fb0ff;
+}
+.rkrs-cav-sum *, .rkrs-cav-sum *::before { box-sizing: border-box; }
+.rkrs-cav-sum h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--sum-text); }
+.rkrs-cav-sum h3 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--sum-text-3); }
+.rkrs-cav-sum p { margin: 0; }
+.rkrs-cav-sum a { color: var(--sum-link); text-decoration: none; }
+.rkrs-cav-sum a:hover { text-decoration: underline; }
+.rkrs-cav-sum a:focus-visible { outline: 2px solid var(--sum-blue); outline-offset: 2px; }
+.rkrs-cav-block { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-bottom: 1px solid var(--sum-line); }
+.rkrs-cav-sub { color: var(--sum-text-2); }
+.rkrs-cav-video { position: relative; padding-top: 56.25%; border-radius: 4px; overflow: hidden; background: #17505b; }
+.rkrs-cav-video iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+.rkrs-cav-msgs { display: flex; flex-wrap: wrap; gap: 8px; }
+.rkrs-cav-sum a.rkrs-cav-msg {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
+    border: 1px solid var(--sum-line); border-radius: 4px; color: var(--sum-text); font-weight: 700; font-size: 13.5px;
+}
+.rkrs-cav-sum a.rkrs-cav-msg:hover { border-color: var(--sum-blue); text-decoration: none; }
+.rkrs-cav-msg::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--sum-blue); }
+.rkrs-cav-msg-tg::before { background: #2aabee; }
+.rkrs-cav-msg-wa::before { background: #25d366; }
+.rkrs-cav-msg-max::before { background: #7b4dff; }
+.rkrs-cav-msg-vk::before { background: #0077ff; }
+.rkrs-cav-contacts { font-size: 13.5px; }
+.rkrs-cav-legal { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px; background: var(--sum-bg-2); font-size: 12px; color: var(--sum-text-3); }
+.rkrs-cav-sum .rkrs-cav-legal a { color: var(--sum-text-3); text-decoration: underline; }
+/* «Ищите другие виджеты Ракурса» — как плашка в описании окна установки (так же в «Удобных полях») */
+.rkrs-cav-sum { --sum-more-bg: #eff9f5; --sum-more-ink: #17505b; }
+.dark-theme .rkrs-cav-sum, html[data-color-scheme="dark"] .rkrs-cav-sum { --sum-more-bg: #173133; --sum-more-ink: #9fe0d8; }
+.rkrs-cav-sum .rkrs-cav-more { padding-block: 12px; background: var(--sum-more-bg); }
+.rkrs-cav-more p { color: var(--sum-more-ink); }
+
+/* Требуется переустановка: красный блок в окне виджета (как у «Счётчика») */
+.rkrs-cav-sum { --sum-bad: #e5484d; --sum-bad-bg: #fdecec; --sum-bad-line: #f5c2c4; }
+.dark-theme .rkrs-cav-sum, html[data-color-scheme="dark"] .rkrs-cav-sum { --sum-bad-bg: #3a1f23; --sum-bad-line: #5a2a30; }
+.rkrs-cav-bad { background: var(--sum-bad-bg); border-bottom-color: var(--sum-bad-line); }
+.rkrs-cav-bad h2 { color: var(--sum-bad); }
+.rkrs-cav-sum a.rkrs-cav-restore { display: inline-block; padding: 9px 16px; border: 1px solid var(--sum-blue); border-radius: 3px; color: var(--sum-blue); font-weight: 700; text-decoration: none; }
+.rkrs-cav-sum a.rkrs-cav-restore:hover { background: rgba(76, 139, 247, .08); }
+
+/* Плашка «Требуется переустановка» первой строкой в списке бесед imBox — цвета amoCRM, светлая и тёмная тема */
+.rkrs-cav-notice {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f5c2c4;
+    background: #fdecec;
+    color: #8f1d22;
+    font: 13.5px/1.4 "PT Sans", "Helvetica Neue", Arial, sans-serif;
+}
+.rkrs-cav-notice a { color: #0057a9; font-weight: 700; text-decoration: none; }
+.rkrs-cav-notice a:hover { text-decoration: underline; }
+html[data-color-scheme="dark"] .rkrs-cav-notice, .dark-theme .rkrs-cav-notice { background: #3a1f23; border-bottom-color: #5a2a30; color: #ffb4b6; }
+html[data-color-scheme="dark"] .rkrs-cav-notice a, .dark-theme .rkrs-cav-notice a { color: #7fb0ff; }
+
+@media (max-width: 560px) {
+    .rkrs-cav-block, .rkrs-cav-legal { padding-inline: 14px; }
+}

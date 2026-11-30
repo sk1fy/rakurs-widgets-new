@@ -37,8 +37,6 @@ function fixture(relative, authority, isAdmin = true) {
         './lib/catalog_repository.js': () => ({ CatalogRepository }),
         './lib/teamos_controller.js': () => TeamController,
         './lib/migration.js': () => ({ Migration }),
-        './lib/legacy-widget.js': function () { this.callbacks = { settings: product, destroy() {} }; },
-        './lib/distribution-adapter.js': function () { this.callbacks = { settings: product, destroy() {} }; },
         './lib/company-entry-deployment.js': config,
         './lib/installation-activation.js': { mount() { return null; } },
         './lib/installation-activation-deployment.js': { coreOrigin: '' },
@@ -80,7 +78,11 @@ function fixture(relative, authority, isAdmin = true) {
     Constructor.call(widget);
     return { widget, body, calls, opened, controls, proofRequests, close() { widget.callbacks.destroy(); dom.window.close(); }, switchAccount() { accountId = '456'; }, setUserRights(rights) { userRights = rights; }, setLegacyAdmin(value) { user.is_admin = value; user.rights = { is_admin: value }; } };
 }
-const sources = ['rkrs_lead_notasks/script.js', 'rkrs_activity_panel/widget/script.js', 'rkrs_lead_distribution/widget/script.js', 'integration-packages/amocrm-pro-service/widget/script.js'];
+const sources = [
+    'rkrs_lead_notasks/script.js',
+    'rkrs_activity_panel/widget/script.js',
+    'rkrs_lead_distribution/widget/script.js',
+];
 test('fresh disposable tokens use the same-origin web-client request without adding CRM headers to Core', async () => {
     for (const source of sources) {
         const f = fixture(source, { present: false, creates: 0 });
