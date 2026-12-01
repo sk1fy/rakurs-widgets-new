@@ -11,8 +11,10 @@ define(['../activation.js', '../platform.js'], function (activation, platform) {
             clearTimeout(timer);
             const current = generation;
             let result;
+            let activated = false;
             try {
-                result = await activation.activated(widget)
+                activated = await activation.activated(widget);
+                result = activated
                     ? await platform.access(widget)
                     : { status: 'unactivated', paidTo: '' };
             } catch (_) {
@@ -23,7 +25,7 @@ define(['../activation.js', '../platform.js'], function (activation, platform) {
             const delay = result.status === 'active' && result.paidTo
                 ? Math.min(60000, Math.max(1000, Date.parse(result.paidTo) - Date.now())) : 60000;
             timer = setTimeout(check, delay);
-            publish(result);
+            publish({ ...result, activated });
         }
         return {
             start() { if (!running) { running = true; check(); } },

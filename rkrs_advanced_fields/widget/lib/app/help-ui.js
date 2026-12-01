@@ -728,7 +728,7 @@ define([], function () {
                 ? '<div class="dfh-sub bad"><span class="dfh-sub-lbl">Доступ закончился</span><b class="dfh-sub-date">' + (date || '—') + '</b>' +
                     '<a class="dfh-btn dfh-btn-primary" href="' + esc(ctx.contacts.pay) + '" target="_blank" rel="noopener noreferrer">Продлить</a>' +
                     '<a class="dfh-sub-link" href="#" data-act="contact">Связаться с нами</a></div>'
-                : '<div class="dfh-sub bad"><span class="dfh-sub-lbl">Нет доступа</span><b class="dfh-sub-date">Нужна переустановка</b>' +
+                : '<div class="dfh-sub bad"><span class="dfh-sub-lbl">Статус доступа</span><b class="dfh-sub-date">Не удалось проверить</b>' +
                     '<a class="dfh-btn dfh-btn-primary" href="' + esc(ctx.contacts.reinstall) + '" target="_blank" rel="noopener noreferrer">Восстановить виджет</a></div>';
         return SECTIONS.map(function (section) {
             return '<button type="button" class="dfh-nav-item" data-id="' + section.id + '" aria-current="' + (section.id === ctx.section) + '">' +
@@ -745,8 +745,8 @@ define([], function () {
                 '<a class="dfh-btn dfh-btn-primary" href="' + esc(ctx.contacts.pay) + '" target="_blank" rel="noopener noreferrer">Продлить</a>';
         }
         if (ctx.access === 'error') {
-            return '<div class="dfh-alert-text"><b>Нет доступа — требуется переустановка виджета</b>' +
-                '<span>Сервер Ракурса не подтвердил доступ. Нажмите «Восстановить виджет» и переустановите его.</span></div>' +
+            return '<div class="dfh-alert-text"><b>Не удалось проверить доступ</b>' +
+                '<span>Проверим ещё раз через минуту. Если интеграция отключена, подключите её заново.</span></div>' +
                 '<a class="dfh-btn dfh-btn-primary" href="' + esc(ctx.contacts.reinstall) + '" target="_blank" rel="noopener noreferrer">Восстановить виджет</a>';
         }
         return '';

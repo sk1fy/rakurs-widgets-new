@@ -1,11 +1,11 @@
 define([
-    './lib/app/api.js?v=2.0.0',
-    './lib/app/inbox.js?v=2.0.0',
-    './lib/app/access.js?v=2.0.0',
-    './lib/app/notice.js?v=2.0.0',
-    './lib/shared/rkrs_activation_form.js?v=2.0.0',
-    './lib/platform.js?v=2.0.0',
-    './lib/account-license.js?v=2.0.0'
+    './lib/app/api.js?v=2.0.2',
+    './lib/app/inbox.js?v=2.0.2',
+    './lib/app/access.js?v=2.0.2',
+    './lib/app/notice.js?v=2.0.2',
+    './lib/shared/rkrs_activation_form.js?v=2.0.2',
+    './lib/platform.js?v=2.0.2',
+    './lib/account-license.js?v=2.0.2'
 ], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense) {
     return function () {
         var self = this;
@@ -63,23 +63,29 @@ define([
         }
 
         function onAccessChange() {
-            if (notice) notice.sync(accessStatus());
+            var status = accessStatus();
+            if (status === 'active') {
+                if (!inbox) inbox = createInbox({ api: api });
+                inbox.scan();
+            } else if (inbox) {
+                inbox.stop();
+                inbox = null;
+            }
+            if (notice) notice.sync(status);
             if (summaryWrap && document.body.contains(summaryWrap)) summaryWrap.innerHTML = summaryHtml(version(), accessStatus());
         }
 
         // Один обработчик на вкладку. Подмена — сразу в колбэке наблюдателя, до отрисовки кадра:
         // иначе после перерисовки строки на миг мелькает аватар сотрудника.
         function start() {
-            if (!inbox) {
-                inbox = createInbox({ api: api });
+            if (!access) {
                 notice = createNotice({ isAdmin: isAdmin, reinstallUrl: Access.REINSTALL_URL });
                 access = Access.createAccess(self, onAccessChange);
-                observer = new MutationObserver(function () { inbox.scan(); notice.sync(accessStatus()); });
+                observer = new MutationObserver(function () { if (inbox) inbox.scan(); notice.sync(accessStatus()); });
                 observer.observe(document.body, { childList: true, subtree: true });
                 access.start();
             }
-            inbox.scan();
-            notice.sync(accessStatus());
+            onAccessChange();
         }
 
         function stop() {
@@ -123,13 +129,13 @@ define([
         function summaryHtml(ver, status) {
             var msgs = CONTACTS.messengers.map(function (m) { return link(m.url, m.name, 'rkrs-cav-msg rkrs-cav-msg-' + m.key); }).join('');
             // Сервер не подтвердил — красный блок сверху и «Восстановить виджет» (как в «Счётчике»), без оплаты: виджет FREE.
-            var reinstall = status === 'error'
+            var reinstall = status === 'error' && isAdmin()
                 ? '<div class="rkrs-cav-block rkrs-cav-bad"><h2>Требуется переустановка виджета</h2>' +
-                  '<p>Связь виджета с сервером Ракурса прервалась. Фото и имена клиентов пока показываются — переустановите виджет, чтобы восстановить связь.</p>' +
+                  '<p>Core отклонил подключение. Переустановите виджет для этого аккаунта.</p>' +
                   '<p>' + link(Access.REINSTALL_URL, 'Восстановить виджет', 'rkrs-cav-restore') + '</p></div>'
                 : '';
             return '<section class="rkrs-cav-sum">' + reinstall +
-                '<div class="rkrs-cav-block"><h2>Виджет работает</h2>' +
+                '<div class="rkrs-cav-block"><h2>Доступ активирован</h2>' +
                 '<p class="rkrs-cav-sub">В списке бесед imBox — фото и имя клиента, даже если последним ответил менеджер. ' +
                 'Нет фото — кружок с инициалами.</p></div>' +
                 // Полное видео «Как это работает» — и в окне установки, и здесь, после установки (Максим 28.11.2026).
@@ -164,12 +170,15 @@ define([
                 if (activated) {
                     showSummary(wrap);
                 } else {
-                    ActivationForm.mount(wrap, phone => Platform.activation(self, phone), () => showSummary(wrap));
+                    ActivationForm.mount(wrap, contact => Platform.activation(self, contact), () => showSummary(wrap));
                 }
-            } catch (_) {
+            } catch (error) {
                 if (!wrap.isConnected || settingsWrap !== wrap) return;
                 wrap.innerHTML = '<p role="status">Не удалось проверить активацию.</p>' +
                     '<button type="button" class="button-input">Повторить</button>';
+                if ((error.status === 401 || error.status === 403) && isAdmin()) {
+                    wrap.insertAdjacentHTML('beforeend', '<p>' + link(Access.REINSTALL_URL, 'Восстановить виджет') + '</p>');
+                }
                 wrap.querySelector('button').onclick = () => void showActivation(wrap);
             }
         }
