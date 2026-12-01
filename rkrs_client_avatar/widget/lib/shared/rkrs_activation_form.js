@@ -103,6 +103,7 @@ define([], function () {
       '<div class="rkrs-af rkrs-af--single">' +
       '<form class="rkrs-af__main" novalidate>' +
       '<h2 class="rkrs-af__title">Активация виджета</h2>' +
+      '<label class="rkrs-af__field"><span>Имя</span><input type="text" autocomplete="given-name" class="rkrs-af__input" data-rkrs="name" maxlength="512" required></label>' +
       '<div class="rkrs-af__field"><span>Телефон</span>' +
       '<div class="rkrs-af__phone" data-rkrs="phone-box">' +
       '<span class="rkrs-af__cc"><span data-rkrs="cc-label">+7</span><select data-rkrs="cc" aria-label="Страна"></select></span>' +
@@ -128,6 +129,7 @@ define([], function () {
       this.fillCountries();
 
       const inp = this.q("phone");
+      this.q("name").addEventListener("input", () => this.render(this.phone.parse(inp.value, this.cur), false));
       inp.addEventListener("input", () => this.render(this.phone.parse(inp.value, this.cur), inp.selectionStart === inp.value.length));
       inp.addEventListener("change", () => this.render(this.phone.parse(inp.value, this.cur), true));
       inp.addEventListener("blur", () => this.render(this.phone.parse(inp.value, this.cur), true));
@@ -139,6 +141,7 @@ define([], function () {
         event.preventDefault();
         void this.submit();
       });
+      this.busy = false;
       this.render(this.phone.status(this.cur, ""), false);
     }
 
@@ -159,6 +162,8 @@ define([], function () {
     }
 
     render(r, reformat) {
+      this.complete = r.st === "ok" && Boolean(this.q("name").value.trim());
+      this.q("submit").disabled = this.busy || !this.complete;
       const p = this.phone;
       this.cur = r.country;
       this.q("cc").value = String(p.countries.indexOf(this.cur));
@@ -192,7 +197,8 @@ define([], function () {
     }
 
     setBusy(busy) {
-      this.q("submit").disabled = busy;
+      this.busy = busy;
+      this.q("submit").disabled = busy || !this.complete;
       this.q("submit-text").hidden = busy;
       this.q("submit-wait").hidden = !busy;
     }
@@ -206,10 +212,11 @@ define([], function () {
         if (number.st === "empty") this.q("hint").textContent = "Укажите телефон";
         return;
       }
+      if (!this.complete) return;
       this.q("error").hidden = true;
       this.setBusy(true);
       try {
-        await this.activate("+" + number.country.code + number.nat);
+        await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat });
       } catch (_) {
         this.showError("Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
         return;
@@ -242,7 +249,7 @@ define([], function () {
     ".rkrs-af__hint{font-size:13px;min-height:19px;color:var(--af-text-3)}.rkrs-af__hint--ok{color:var(--af-ok)}.rkrs-af__hint--bad{color:var(--af-bad)}" +
     ".rkrs-af__error{color:var(--af-bad);font-size:14px}" +
     ".rkrs-af__btn{font:700 15px 'PT Sans','Helvetica Neue',Arial,sans-serif;color:#fff;background:var(--af-blue);border:0;border-radius:4px;padding:12px 18px;cursor:pointer;width:100%;text-decoration:none;text-align:center}" +
-    ".rkrs-af__btn:hover{background:var(--af-blue-hover)}.rkrs-af__btn:disabled{opacity:.7;cursor:wait}" +
+    ".rkrs-af__btn:hover{background:var(--af-blue-hover)}.rkrs-af__btn:disabled{opacity:.7;cursor:default}" +
     ".rkrs-af__btn:focus-visible{outline:2px solid var(--af-blue);outline-offset:2px}" +
     ".rkrs-af__foot{margin:0;font-size:13px;color:var(--af-text-2);line-height:1.45}.rkrs-af__foot a,.rkrs-af__link-strong{color:var(--af-link)}" +
     "[data-color-scheme=dark] .rkrs-af{--af-text:#e5eaf3;--af-text-2:#aab3bd;--af-text-3:#7f8992;--af-bg:#1b2229;--af-bg-2:#222b33;--af-line:#2f3a44;--af-line-2:#44515c;--af-blue-soft:#1f3350;--af-link:#7fb0ff;--af-ok-soft:#173326}";

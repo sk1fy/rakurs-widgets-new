@@ -1,0 +1,42 @@
+name: Widget activation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/widget-activation.yml'
+      - 'rkrs_client_avatar/**'
+      - 'rkrs_advanced_fields/**'
+      - 'shared/account-license.js'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/widget-activation.yml'
+      - 'rkrs_client_avatar/**'
+      - 'rkrs_advanced_fields/**'
+      - 'shared/account-license.js'
+
+permissions:
+  contents: read
+
+jobs:
+  widget:
+    strategy:
+      matrix:
+        widget: [rkrs_advanced_fields, rkrs_client_avatar]
+    name: Test and package ${{ matrix.widget }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ${{ matrix.widget }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.cjs
+      - run: find widget -name '*.js' -print0 | xargs -0 -n 1 node --check
+      - run: python3 pack.py
+      - run: unzip -tq dist/widget.zip

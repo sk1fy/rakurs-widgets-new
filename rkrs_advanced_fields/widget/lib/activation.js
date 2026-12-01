@@ -14,8 +14,12 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
     }
 
     async function request(widget, method, contact) {
-        return platform.core(widget, '/api/v1/widget/activation', method,
-            contact && { phone: contact.phone, consent_version: 'contact-v1' });
+        const result = await platform.core(widget, '/api/v1/widget/activation', method,
+            contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' });
+        if (typeof result?.activated !== 'boolean' || (method === 'POST' && !result.activated)) {
+            throw new Error('Core не подтвердил состояние активации');
+        }
+        return result;
     }
 
     // The SDK may destroy the dialog during Save. Resume only for this tab,
@@ -25,9 +29,15 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
         if (!ctx || ctx.settings.active !== 'Y') return Promise.resolve(false);
         const saved = ctx.settings.system_contact;
         if (!saved || sessionStorage.getItem(ctx.key) !== saved) return Promise.resolve(false);
+        let contact;
+        try { contact = JSON.parse(saved); } catch (_) {}
+        if (!contact || typeof contact.name !== 'string' || !contact.name.trim()) {
+            sessionStorage.removeItem(ctx.key);
+            return Promise.resolve(false);
+        }
         if (!syncing.has(ctx.key)) {
             const task = request(widget, 'GET').then(result =>
-                result.activated ? result : request(widget, 'POST', JSON.parse(saved))
+                result.activated ? result : request(widget, 'POST', contact)
             ).then(result => {
                 if (!result.activated) return false;
                 if (sessionStorage.getItem(ctx.key) === saved) sessionStorage.removeItem(ctx.key);
@@ -49,6 +59,7 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
             <div class="rkrs-af__main">
                 <div class="rkrs-af__lead"><div class="rkrs-af__cal" aria-label="90 дней"><i></i><b>90</b><span>дней</span></div>
                 <div><h2 class="rkrs-af__title">Для активации тестового периода заполните форму</h2><p class="rkrs-af__sub">Займёт полминуты</p></div></div>
+                <label class="rkrs-af__field"><span>Имя</span><input class="rkrs-af__input" type="text" data-rkrs="name" autocomplete="given-name" maxlength="512" required></label>
                 <label class="rkrs-af__field"><span>Телефон</span>
                     <span class="rkrs-af__phone"><span class="rkrs-af__cc"><span data-code>+7</span><select aria-label="Страна"></select></span>
                     <input type="tel" required autocomplete="tel" aria-label="Телефон" placeholder="(000) 000-00-00"></span>
@@ -60,6 +71,7 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
             </div>`;
         target.append(root);
         const get = selector => root.querySelector(selector);
+        const name = get('[data-rkrs=name]');
         const phone = get('[type=tel]'), select = get('select');
         const submit = get('.rkrs-af__btn'), status = get('[role=status]');
         const ctx = context(widget);
@@ -67,7 +79,7 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
         for (const country of phones.countries) select.add(new Option(country.name + ' +' + country.code));
         let country = phones.ru;
         function digits() { return phone.value.replace(/\D/g, ''); }
-        function valid() { return digits().length === country.len; }
+        function valid() { return digits().length === country.len && Boolean(name.value.trim()); }
         function refresh() { submit.disabled = saving || !valid(); }
         function format(number) {
             country = number.country;
@@ -78,9 +90,10 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
             if (phone.value !== formatted) phone.value = formatted;
             refresh();
         }
+        name.oninput = refresh;
         select.onchange = () => format({ country: phones.countries[select.selectedIndex], nat: digits() });
         phone.onbeforeinput = event => {
-            if (event.inputType === 'insertText' && phone.selectionStart === phone.selectionEnd && valid()) {
+            if (event.inputType === 'insertText' && phone.selectionStart === phone.selectionEnd && digits().length === country.len) {
                 event.preventDefault();
             }
         };
@@ -93,7 +106,7 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
                 status.textContent = 'Форма сохранения amoCRM недоступна. Откройте настройки виджета заново.';
                 return;
             }
-            const value = JSON.stringify({ phone: '+' + country.code + digits() });
+            const value = JSON.stringify({ name: name.value.trim(), phone: '+' + country.code + digits() });
             field.value = value;
             for (const type of ['input','change']) field.dispatchEvent(new Event(type, { bubbles: true }));
             if (save.disabled) { status.textContent = 'Сохранение ещё недоступно в amoCRM.'; return; }
@@ -120,6 +133,7 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
         if (ctx && ctx.settings.system_contact) {
             try {
                 const saved = JSON.parse(ctx.settings.system_contact);
+                name.value = saved.name || '';
                 phone.value = saved.phone || '';
             } catch (_) { /* Settings from an earlier package can be empty. */ }
         }

@@ -35,12 +35,12 @@ define(['./deployment.js'], function (deployment) {
         return request(deployment.coreOrigin + path, { method, headers, body: JSON.stringify(body) });
     }
 
-    async function activation(widget, phone) {
-        const response = phone
-            ? await core(widget, activationPath, 'POST', { phone, consent_version: 'contact-v1' })
+    async function activation(widget, contact) {
+        const response = contact
+            ? await core(widget, activationPath, 'POST', { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' })
             : await core(widget, activationPath, 'GET');
         const result = await response.json();
-        if (typeof result.activated !== 'boolean' || (phone && !result.activated)) {
+        if (typeof result.activated !== 'boolean' || (contact && !result.activated)) {
             throw new Error('Нет подтверждения активации');
         }
         return result.activated;
@@ -49,7 +49,8 @@ define(['./deployment.js'], function (deployment) {
     async function access(widget) {
         try {
             const response = await core(widget, '/api/v1/widget/connection', 'GET');
-            return response.status === 204 ? 'active' : 'offline';
+            if (response.status !== 204) return 'offline';
+            return await activation(widget) ? 'active' : 'inactive';
         } catch (error) {
             if (error.status === 401 || error.status === 403) return 'error';
             return 'offline';

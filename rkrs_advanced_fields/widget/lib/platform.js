@@ -3,7 +3,7 @@ define(['./deployment.js'], function (deployment) {
 
     async function json(url, options) {
         const response = await fetch(url, {
-            credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000), ...options
+            credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000), ...options
         });
         if (!response.ok) throw Error('HTTP ' + response.status);
         return response.json();
@@ -15,7 +15,7 @@ define(['./deployment.js'], function (deployment) {
         const { token } = await json('/ajax/v2/integrations/' + uuid + '/disposable_token', {
             credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
         });
-        if (!token) throw Error('Нет подтверждения amoCRM');
+        if (typeof token !== 'string' || !token) throw Error('Нет подтверждения amoCRM');
         const headers = { 'X-Auth-Token': token, Accept: 'application/json' };
         if (body) headers['Content-Type'] = 'application/json';
         return json('https://core.rkrs.ru' + path, { method, headers, body: JSON.stringify(body) });
@@ -23,7 +23,7 @@ define(['./deployment.js'], function (deployment) {
 
     async function access(widget) {
         const { proof } = await core(widget, '/api/v1/widget/platform-access-proof', 'POST');
-        if (!proof) throw Error('Нет подтверждения Core');
+        if (typeof proof !== 'string' || !proof) throw Error('Нет подтверждения Core');
         const account = window.APP.constant('account').id;
         const result = await json(deployment.origin + '/v1/access/' + encodeURIComponent(account) + '/rkrs_advanced_fields', {
             headers: { Authorization: 'Bearer ' + proof }

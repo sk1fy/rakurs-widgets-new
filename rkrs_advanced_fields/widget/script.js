@@ -152,10 +152,8 @@ define([
             phone: '+7 (921) 437-78-86',
             phoneHref: '+79214377886',
             email: 'amo@rkrs.ru',
-            // ЗАГЛУШКИ (Максим 06.11.2026): pay — потом ссылка на эквайринг; reinstall — ссылка переустановки (даст Максим).
-            // Пока обе ведут в WhatsApp Ракурса.
             pay: 'https://wa.me/79214377886',
-            reinstall: 'https://wa.me/79214377886',
+            reinstall: 'https://core.rkrs.ru/oauth/amocrm/start?integration_code=rkrs_advanced_fields',
             site: 'https://rkrs.ru/?utm_source=amocrm&utm_medium=widget&utm_campaign=dynamic_fields&utm_content=settings',
             policy: 'https://rkrs.ru/policy',
             legal: 'ИП Шумилов Максим Львович · ИНН 371501428560 · ОГРНИП 316370200076776'
@@ -174,7 +172,7 @@ define([
             var date = formatPaidTo(result.paidTo);
             // «Продлён до» вместо «Оплачено до» (Максим 12.11.2026). Закончился срок — только «Продлить» и «Связаться с нами»;
             // «Восстановить виджет» — только когда слетел доступ (сценарий «нет доступа»).
-            if (result.status === 'active') return { label: 'Доступ', value: date ? 'Продлён до ' + date : 'Активен', note: '', bad: false, pay: true, restore: false, contact: false };
+            if (result.status === 'active') return { label: 'Доступ активирован', value: date ? 'Продлён до ' + date : 'Активен', note: '', bad: false, pay: true, restore: false, contact: false };
             if (result.status === 'expired') {
                 return {
                     label: date ? 'Доступ закончился ' + date : 'Доступ закончился',
@@ -186,9 +184,9 @@ define([
             }
             if (result.status === 'error') {
                 return {
-                    label: 'Нет доступа',
-                    value: 'Требуется переустановка виджета',
-                    note: 'Сервер Ракурса не подтвердил доступ, Динамические поля выключены. Нажмите «Восстановить виджет» и переустановите его.',
+                    label: 'Не удалось проверить доступ',
+                    value: 'Динамические поля выключены',
+                    note: 'Проверим ещё раз через минуту. Если вы отключали интеграцию, подключите её заново.',
                     bad: true, pay: false, restore: true, contact: false
                 };
             }
@@ -256,8 +254,8 @@ define([
             }
             if (status === 'error') {
                 return admin
-                    ? { text: 'Динамические поля: требуется переустановка виджета.', href: CONTACTS.reinstall, link: 'Переустановить' }
-                    : { text: 'Динамические поля не работают: требуется переустановка виджета. Сообщите администратору amoCRM.' };
+                    ? { text: 'Не удалось проверить доступ к Динамическим полям. Если интеграция отключена, подключите её заново.', href: CONTACTS.reinstall, link: 'Подключить' }
+                    : { text: 'Не удалось проверить доступ к Динамическим полям. Проверим ещё раз через минуту.' };
             }
             return null;
         }
@@ -5520,8 +5518,14 @@ define([
                 form = null;
                 var $status = $('<p role="status">').addClass('rkrs-af-status');
                 if (accessShown.status === 'error') {
-                    $status.text('Не удалось проверить доступ. ').append(
+                    $status.text(accessShown.activated
+                        ? 'Телефон подтверждён. Не удалось проверить срок доступа. '
+                        : 'Не удалось проверить активацию. ').append(
                         $('<button type="button">').text('Повторить').on('click', access.refresh));
+                    if (!accessShown.activated && isAccountAdmin()) {
+                        $status.append(' ', $('<a>').attr({ href: CONTACTS.reinstall, target: '_blank', rel: 'noopener noreferrer' })
+                            .text('Подключить интеграцию заново'));
+                    }
                 } else {
                     $status.text('Проверяем доступ…');
                 }

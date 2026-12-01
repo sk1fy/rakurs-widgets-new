@@ -4,6 +4,10 @@
     overflow: hidden;
 }
 
+.rkrs-cav-box:has(> [data-rkrs-cav]) > :not([data-rkrs-cav]) {
+    display: none !important;
+}
+
 .rkrs-cav-img {
     display: block;
     width: 100%;

@@ -21,7 +21,7 @@
         state = window[HOOK] = { cb: onPayload, urls: [] };
 
         function deliver(url, data) {
-            if (!data) return;
+            if (!data || !state.cb) return;
             if (state.urls.indexOf(url) === -1) { state.urls.push(url); if (state.urls.length > 10) state.urls.shift(); }
             try { if (state.cb) state.cb(data); } catch (e) {}
         }
@@ -29,7 +29,7 @@
         var origOpen = XMLHttpRequest.prototype.open;
         XMLHttpRequest.prototype.open = function (method, url) {
             try {
-                if (L.isListUrl(url)) {
+                if (state.cb && L.isListUrl(url)) {
                     var xhr = this;
                     xhr.addEventListener('load', function () {
                         try {
@@ -50,7 +50,7 @@
                 var p = origFetch.apply(this, arguments);
                 try {
                     var url = typeof input === 'string' ? input : (input && input.url);
-                    if (L.isListUrl(url)) {
+                    if (state.cb && L.isListUrl(url)) {
                         p.then(function (r) {
                             if (!r || r.status !== 200) return;
                             r.clone().json().then(function (d) { deliver(String(url), d); }).catch(function () {});
@@ -100,7 +100,7 @@
         function apply(box, info) {
             var key = info.avatar ? 'a:' + info.avatar : 'i:' + info.name;
             var mine = box.querySelector('[data-rkrs-cav]');
-            if (mine && mine.getAttribute('data-rkrs-cav') === key && box.children.length === 1) return;
+            if (mine && mine.getAttribute('data-rkrs-cav') === key) return;
             // amoCRM уже показывает этого клиента — не трогаем.
             if (info.avatar && !mine) {
                 var own = box.querySelector('img');
@@ -121,7 +121,7 @@
             } else {
                 node = initialsNode(info);
             }
-            while (box.firstChild) box.removeChild(box.firstChild);
+            if (mine) mine.remove();
             box.appendChild(node);
             box.classList.add('rkrs-cav-box');
         }
@@ -154,7 +154,7 @@
             var chain = Promise.resolve();
             urls.slice(-3).forEach(function (u) {
                 chain = chain.then(function () {
-                    if (missing.every(function (id) { return talks[id]; })) return;
+                    if (stopped || missing.every(function (id) { return talks[id]; })) return;
                     return api.get(u).then(function (d) { onPayload(d); }).catch(function () {});
                 });
             });
@@ -186,7 +186,10 @@
             scan: scan,
             stop: function () {
                 stopped = true;
-                if (hook.cb === onPayload) hook.cb = null;
+                if (hook.cb !== onPayload) return;
+                hook.cb = null;
+                document.querySelectorAll('.rkrs-cav-name, [data-rkrs-cav]').forEach(node => node.remove());
+                document.querySelectorAll('.rkrs-cav-box').forEach(box => box.classList.remove('rkrs-cav-box'));
             }
         };
     };
