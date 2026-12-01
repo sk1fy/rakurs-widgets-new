@@ -3,7 +3,7 @@
         "name": "widget.name",
         "description": "widget.description",
         "short_description": "widget.short_description",
-        "version": "6.2.0",
+        "version": "6.2.1",
         "interface_version": 2,
         "init_once": false,
         "locale": [
@@ -37,17 +37,17 @@
         "phone": {
             "name": "settings.phone",
             "type": "text",
-            "required": true
+            "required": false
         },
         "name": {
             "name": "settings.name",
             "type": "text",
-            "required": true
+            "required": false
         },
         "countryName": {
             "name": "settings.countryName",
             "type": "text",
-            "required": true
+            "required": false
         }
     }
 }
