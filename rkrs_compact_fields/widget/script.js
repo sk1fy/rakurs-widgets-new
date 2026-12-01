@@ -1,9 +1,9 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.0',
-    './lib/app/access.js?v=6.2.0',
-    './lib/app/pulse.js?v=6.2.0',
-    './lib/shared/rkrs_activation_form.js?v=6.2.0'
+    './lib/app/api.js?v=6.2.1',
+    './lib/app/access.js?v=6.2.1',
+    './lib/app/pulse.js?v=6.2.1',
+    './lib/shared/rkrs_activation_form.js?v=6.2.1'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
     return function () {
         var self = this;
@@ -299,6 +299,44 @@ define([
                 '</section>';
         }
 
+        async function showActivation(wrap) {
+            summaryWrap = null;
+            wrap.textContent = 'Проверяем активацию…';
+            function showSummary() {
+                if (!wrap.isConnected) return;
+                summaryWrap = wrap;
+                wrap.innerHTML = summaryHtml(version(), accessStatus());
+            }
+            try {
+                var activated = await coreActivation();
+                if (!wrap.isConnected) return;
+                if (activated) {
+                    showSummary();
+                } else {
+                    ActivationForm.mount(wrap, async function (contact) {
+                        if (!await coreActivation(contact)) throw new Error('Core не подтвердил активацию');
+                    }, showSummary, settingsSafe());
+                }
+            } catch (_) {
+                if (!wrap.isConnected) return;
+                wrap.textContent = 'Не удалось проверить активацию. ';
+                var retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'button-input';
+                retry.textContent = 'Повторить';
+                retry.onclick = function () { void showActivation(wrap); };
+                wrap.appendChild(retry);
+                if (isAdmin()) {
+                    var reconnect = document.createElement('a');
+                    reconnect.href = Access.REINSTALL_URL;
+                    reconnect.target = '_blank';
+                    reconnect.rel = 'noopener noreferrer';
+                    reconnect.textContent = 'Переавторизоваться';
+                    wrap.append(' ', reconnect);
+                }
+            }
+        }
+
         function start() {
             includeCSS();
             startAccess();
@@ -307,11 +345,12 @@ define([
 
         self.callbacks = {
             render: function () {
-                start();
+                if (settingsSafe().active === 'Y') start();
                 return true;
             },
 
             init: function () {
+                if (settingsSafe().active !== 'Y') return true;
                 start();
                 startPulse();
                 return true;
@@ -328,46 +367,16 @@ define([
                 var old = modal.querySelector('.rkrs-cmf-settings');
                 if (old) old.remove();
 
-                // Поля формы (phone, name, countryName) amoCRM рисует сам — прячем: их заполняет форма активации.
+                summaryWrap = null;
                 modal.querySelectorAll('.widget_settings_block__item_field').forEach(function (el) { el.style.display = 'none'; });
+                if (settingsSafe().active !== 'Y') return true;
 
-                // До активации — форма активации v3 для FREE (стандарт с 17.11.2026, эталон «Динамические поля»):
-                // без листка «N дней», заголовок «Активация виджета». Форма шлёт телефон на ssd.rkrs.ru (/api/widget/install),
-                // кладёт его в поля phone/name/countryName и сама нажимает «Сохранить» amoCRM.
-                if (settingsSafe().active !== 'Y') {
-                    ActivationForm.render('#widget_settings__fields_wrapper', {
-                        appName: self.appName,
-                        isPaid: false,
-                        hasSettings: false
-                    });
-                    return true;
-                }
-
-                // Активирован — окно с контактами. Блок полей amoCRM не трогаем: в нём кнопка «Сохранить/Отключить».
                 var wrap = document.createElement('div');
                 wrap.className = 'rkrs-cmf-settings';
-                wrap.innerHTML = summaryHtml(version(), accessStatus());
-                summaryWrap = wrap;
-                // Открыли окно виджета — переспрашиваем сервер сразу (например, только что переавторизовали).
-                startAccess().refresh();
                 var fields = modal.querySelector('.widget_settings_block__fields') || modal.querySelector('#widget_settings__fields_wrapper');
                 if (fields && fields.parentNode) fields.parentNode.insertBefore(wrap, fields); else modal.appendChild(wrap);
-                coreActivation().then(function (activated) {
-                    if (activated || summaryWrap !== wrap || !wrap.isConnected) return;
-                    summaryWrap = null;
-                    wrap.innerHTML = '';
-                    var saved = settingsSafe();
-                    ActivationForm.render(wrap, {
-                        appName: self.appName,
-                        isPaid: false,
-                        hasSettings: false,
-                        onSubmit: coreActivation,
-                        initialName: saved.name,
-                        initialPhone: saved.phone
-                    });
-                }).catch(function () {
-                    // The summary stays available while the contact status cannot be read.
-                });
+                startAccess().refresh();
+                void showActivation(wrap);
                 return true;
             },
 
