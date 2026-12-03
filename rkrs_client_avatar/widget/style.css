@@ -88,12 +88,6 @@
 .rkrs-cav-contacts { font-size: 13.5px; }
 .rkrs-cav-legal { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px; background: var(--sum-bg-2); font-size: 12px; color: var(--sum-text-3); }
 .rkrs-cav-sum .rkrs-cav-legal a { color: var(--sum-text-3); text-decoration: underline; }
-/* «Ищите другие виджеты Ракурса» — как плашка в описании окна установки (так же в «Удобных полях») */
-.rkrs-cav-sum { --sum-more-bg: #eff9f5; --sum-more-ink: #17505b; }
-.dark-theme .rkrs-cav-sum, html[data-color-scheme="dark"] .rkrs-cav-sum { --sum-more-bg: #173133; --sum-more-ink: #9fe0d8; }
-.rkrs-cav-sum .rkrs-cav-more { padding-block: 12px; background: var(--sum-more-bg); }
-.rkrs-cav-more p { color: var(--sum-more-ink); }
-
 /* Требуется переустановка: красный блок в окне виджета (как у «Счётчика») */
 .rkrs-cav-sum { --sum-bad: #e5484d; --sum-bad-bg: #fdecec; --sum-bad-line: #f5c2c4; }
 .dark-theme .rkrs-cav-sum, html[data-color-scheme="dark"] .rkrs-cav-sum { --sum-bad-bg: #3a1f23; --sum-bad-line: #5a2a30; }

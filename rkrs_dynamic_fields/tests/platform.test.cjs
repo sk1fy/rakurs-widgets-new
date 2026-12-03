@@ -27,7 +27,7 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
                 return Response.json(activationResponse || { activated });
             }
             if (url === 'https://core.rkrs.ru/api/v1/widget/platform-access-proof') return Response.json({ proof: 'test-proof' });
-            if (url === 'https://platform.test/v1/access/42/rkrs_advanced_fields') {
+            if (url === 'https://platform.test/v1/access/42/rkrs_dynamic_fields') {
                 return access ? Response.json(access) : new Response(null, { status: 503 });
             }
             throw new Error('Unexpected request ' + url);

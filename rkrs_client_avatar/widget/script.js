@@ -1,11 +1,11 @@
 define([
-    './lib/app/api.js?v=2.0.2',
-    './lib/app/inbox.js?v=2.0.2',
-    './lib/app/access.js?v=2.0.2',
-    './lib/app/notice.js?v=2.0.2',
-    './lib/shared/rkrs_activation_form.js?v=2.0.2',
-    './lib/platform.js?v=2.0.2',
-    './lib/account-license.js?v=2.0.2'
+    './lib/app/api.js?v=2.0.3',
+    './lib/app/inbox.js?v=2.0.3',
+    './lib/app/access.js?v=2.0.3',
+    './lib/app/notice.js?v=2.0.3',
+    './lib/shared/rkrs_activation_form.js?v=2.0.3',
+    './lib/platform.js?v=2.0.3',
+    './lib/account-license.js?v=2.0.3'
 ], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense) {
     return function () {
         var self = this;
@@ -143,8 +143,6 @@ define([
                 '<div class="rkrs-cav-block"><h3>Как это работает</h3>' +
                 '<div class="rkrs-cav-video"><iframe src="https://kinescope.io/embed/' + VIDEO_ID + '?autoplay=0" title="Аватар в imBox: как это работает" ' +
                 'allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen frameborder="0"></iframe></div></div>' +
-                // Как в «Удобных полях» (Максим 27.11.2026): зашёл в окно виджета — нашёл остальные наши виджеты.
-                '<div class="rkrs-cav-block rkrs-cav-more"><p>Ищите другие виджеты Ракурса в amoМаркете по запросу <b>«Ракурс»</b></p></div>' +
                 '<div class="rkrs-cav-block"><h3>Связаться с нами</h3>' +
                 '<p class="rkrs-cav-sub">Поможем настроить amoCRM под ваши задачи — напишите в любой мессенджер.</p>' +
                 '<div class="rkrs-cav-msgs">' + msgs + '</div>' +

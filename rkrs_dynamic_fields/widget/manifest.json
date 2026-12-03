@@ -27,8 +27,8 @@
     "is_tour": true,
     "tour_images": {
       "ru": [
-        "/images/tour_01_1211.png",
-        "/images/tour_02_1211.png"
+        "/images/tour_01.png",
+        "/images/tour_02.png"
       ]
     },
     "tour_description": "widget.tour_description"

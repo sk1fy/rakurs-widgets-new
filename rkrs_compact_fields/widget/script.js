@@ -1,9 +1,9 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.1',
-    './lib/app/access.js?v=6.2.1',
-    './lib/app/pulse.js?v=6.2.1',
-    './lib/shared/rkrs_activation_form.js?v=6.2.1'
+    './lib/app/api.js?v=6.2.2',
+    './lib/app/access.js?v=6.2.2',
+    './lib/app/pulse.js?v=6.2.2',
+    './lib/shared/rkrs_activation_form.js?v=6.2.2'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
     return function () {
         var self = this;
@@ -288,7 +288,6 @@ define([
                 '<p class="rkrs-cmf-sub">В карточках сделок, контактов, компаний и покупателей названия полей видны целиком: ' +
                 'длинное название переносится на следующую строку, а не обрезается.</p>' + memoHtml() + '</div>' +
                 // Максим 27.11.2026: «как рекламка» — зашёл в окно виджета, вспомнил, что это, и нашёл остальные наши виджеты.
-                '<div class="rkrs-cmf-block rkrs-cmf-more"><p>Ищите другие виджеты Ракурса в amoМаркете по запросу <b>«Ракурс»</b></p></div>' +
                 '<div class="rkrs-cmf-block"><h3>Связаться с нами</h3>' +
                 '<p class="rkrs-cmf-sub">Поможем настроить amoCRM под ваши задачи — напишите в любой мессенджер.</p>' +
                 '<div class="rkrs-cmf-msgs">' + msgs + '</div>' +

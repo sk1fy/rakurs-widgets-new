@@ -5,14 +5,14 @@ on:
     paths:
       - '.github/workflows/widget-activation.yml'
       - 'rkrs_client_avatar/**'
-      - 'rkrs_advanced_fields/**'
+      - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
   push:
     branches: [main]
     paths:
       - '.github/workflows/widget-activation.yml'
       - 'rkrs_client_avatar/**'
-      - 'rkrs_advanced_fields/**'
+      - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
   widget:
     strategy:
       matrix:
-        widget: [rkrs_advanced_fields, rkrs_client_avatar]
+        widget: [rkrs_dynamic_fields, rkrs_client_avatar]
     name: Test and package ${{ matrix.widget }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

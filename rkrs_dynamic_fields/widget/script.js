@@ -12,11 +12,10 @@ define([
     return function () {
         var self = this;
 
-        self.appName = 'rkrs_advanced_fields';
         self.widget_data = self.get_settings();
         self.accountId = window.APP.constant('account').id;
 
-        var NS = '.rkrs_advanced_fields';
+        var NS = '.rkrs_dynamic_fields';
         var FIELD_SELECTOR = '.linked-forms__group-wrapper_main .linked-form__field, .company_contacts__list .linked-form__field';
         var HELP_INPUT_SELECTOR = '.card-cf__inner input[type="text"], .card-cf__inner input:not([type]), .card-cf__inner textarea';
         var HELP_CONTEXT_SELECTOR = '.rkrs-dfh';
@@ -153,7 +152,7 @@ define([
             phoneHref: '+79214377886',
             email: 'amo@rkrs.ru',
             pay: 'https://wa.me/79214377886',
-            reinstall: 'https://core.rkrs.ru/oauth/amocrm/start?integration_code=rkrs_advanced_fields',
+            reinstall: 'https://core.rkrs.ru/oauth/amocrm/start?integration_code=rkrs_dynamic_fields',
             site: 'https://rkrs.ru/?utm_source=amocrm&utm_medium=widget&utm_campaign=dynamic_fields&utm_content=settings',
             policy: 'https://rkrs.ru/policy',
             legal: 'ИП Шумилов Максим Львович · ИНН 371501428560 · ОГРНИП 316370200076776'
@@ -5568,7 +5567,7 @@ define([
                 .append($('<h3>').text('Как начать'))
                 .append($steps)
                 .append($('<a>').addClass('rkrs-df-sum-guide')
-                    .attr({ href: 'https://ssd.rkrs.ru/page/app/' + self.appName, target: '_blank', rel: 'noopener noreferrer' })
+                    .attr({ href: 'https://ssd.rkrs.ru/page/app/rkrs_advanced_fields', target: '_blank', rel: 'noopener noreferrer' })
                     .append($('<span>').addClass('rkrs-df-sum-play').attr('aria-hidden', 'true').text('i'))
                     .append($('<span>').append($('<b>').text('Инструкция по настройке виджета')).append($('<small>').text('Все маркеры с примерами')))));
 
