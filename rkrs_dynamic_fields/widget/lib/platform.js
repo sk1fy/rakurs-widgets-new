@@ -25,7 +25,7 @@ define(['./deployment.js'], function (deployment) {
         const { proof } = await core(widget, '/api/v1/widget/platform-access-proof', 'POST');
         if (typeof proof !== 'string' || !proof) throw Error('Нет подтверждения Core');
         const account = window.APP.constant('account').id;
-        const result = await json(deployment.origin + '/v1/access/' + encodeURIComponent(account) + '/rkrs_advanced_fields', {
+        const result = await json(deployment.origin + '/v1/access/' + encodeURIComponent(account) + '/rkrs_dynamic_fields', {
             headers: { Authorization: 'Bearer ' + proof }
         });
         if (typeof result.active !== 'boolean') throw Error('Некорректный ответ Platform');

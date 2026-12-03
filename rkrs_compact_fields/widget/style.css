@@ -111,12 +111,6 @@
 .rkrs-cmf-ba-value { flex: 1; min-width: 0; color: var(--sum-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rkrs-cmf-ba-before .rkrs-cmf-ba-label { width: calc(38.37% - 10px); margin-right: 10px; white-space: nowrap; overflow: hidden; }
 .rkrs-cmf-ba-after .rkrs-cmf-ba-label { width: calc(50% - 10px); margin-right: 10px; font-size: 12.5px; line-height: 1.2; }
-/* «Ищите другие виджеты Ракурса» — как плашка в описании окна установки */
-.rkrs-cmf-sum .rkrs-cmf-more { padding-block: 12px; background: var(--sum-more-bg); }
-.rkrs-cmf-more p { color: var(--sum-more-ink); }
-.rkrs-cmf-sum { --sum-more-bg: #eff9f5; --sum-more-ink: #17505b; }
-.dark-theme .rkrs-cmf-sum, html[data-color-scheme="dark"] .rkrs-cmf-sum { --sum-more-bg: #173133; --sum-more-ink: #9fe0d8; }
-
 @media (max-width: 560px) {
     .rkrs-cmf-block, .rkrs-cmf-legal { padding-inline: 14px; }
     .rkrs-cmf-ba { grid-template-columns: minmax(0, 1fr); }
