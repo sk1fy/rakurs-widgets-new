@@ -3,7 +3,7 @@
         "name": "widget.name",
         "description": "widget.description",
         "short_description": "widget.short_description",
-        "version": "6.2.2",
+        "version": "6.2.3",
         "interface_version": 2,
         "init_once": false,
         "locale": [
@@ -46,6 +46,11 @@
         },
         "countryName": {
             "name": "settings.countryName",
+            "type": "text",
+            "required": false
+        },
+        "activation_changed": {
+            "name": "settings.activation_changed",
             "type": "text",
             "required": false
         }

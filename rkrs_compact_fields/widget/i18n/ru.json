@@ -8,6 +8,7 @@
     "settings": {
         "phone": "Ваш номер телефона",
         "name": "Имя",
-        "countryName": "Страна"
+        "countryName": "Страна",
+        "activation_changed": "Подтверждение активации"
     }
 }

@@ -101,7 +101,7 @@ define([], function () {
   function formHtml() {
     return (
       '<div class="rkrs-af rkrs-af--single">' +
-      '<form class="rkrs-af__main" novalidate>' +
+      '<div class="rkrs-af__main">' +
       '<h2 class="rkrs-af__title">Активация виджета</h2>' +
       '<label class="rkrs-af__field"><span>Имя</span><input type="text" autocomplete="given-name" class="rkrs-af__input" data-rkrs="name" maxlength="512" required></label>' +
       '<div class="rkrs-af__field"><span>Телефон</span>' +
@@ -112,10 +112,10 @@ define([], function () {
       '<span class="rkrs-af__hint" data-rkrs="hint" aria-live="polite">Укажите действующий номер, по которому мы сможем помочь с виджетом.</span>' +
       "</div>" +
       '<div class="rkrs-af__error" data-rkrs="error" role="status" hidden></div>' +
-      '<button type="submit" class="rkrs-af__btn" data-rkrs="submit"><span data-rkrs="submit-text">Активировать доступ</span>' +
+      '<button type="button" class="rkrs-af__btn" data-rkrs="submit"><span data-rkrs="submit-text">Активировать доступ</span>' +
       '<span data-rkrs="submit-wait" hidden>Подождите, идёт активация…</span></button>' +
       '<p class="rkrs-af__foot">Нажимая кнопку, вы разрешаете связаться с вами по указанному номеру по вопросам работы виджета.</p>' +
-      "</form></div>"
+      "</div></div>"
     );
   }
 
@@ -137,9 +137,12 @@ define([], function () {
         this.cur = this.phone.countries[parseInt(e.target.value, 10)] || this.cur;
         this.render(this.phone.status(this.cur, this.digits()), true);
       });
-      root.querySelector("form").addEventListener("submit", (event) => {
-        event.preventDefault();
-        void this.submit();
+      this.q("submit").addEventListener("click", () => void this.submit());
+      root.querySelector(".rkrs-af__main").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing && event.target.matches("input")) {
+          event.preventDefault();
+          void this.submit();
+        }
       });
       this.busy = false;
       this.q("name").value = saved.name || "";

@@ -53,6 +53,10 @@
 /* ---------- окно виджета в amoМаркете после активации: «Меню amo», как у «Счётчика недозвонов» ----------
    Тёмная тема amoCRM — .dark-theme (окна Маркета) и html[data-color-scheme="dark"]. */
 .rkrs-cmf-settings { margin: 10px 0 20px; }
+.rkrs-cmf-market-settings:has(.rkrs-cmf-settings) .js-widget-save:not(.js-widget-install):not(.js-widget-disable),
+.rkrs-cmf-market-settings .widget_settings_block__item_field:has(input[name="phone"], input[name="name"], input[name="countryName"], input[name="activation_changed"]) {
+    display: none !important;
+}
 .rkrs-cmf-sum {
     --sum-text: #363b44; --sum-text-2: #6b6d72; --sum-text-3: #92989b;
     --sum-bg: #fff; --sum-bg-2: #f5f5f5; --sum-line: #e3e3e3;
