@@ -120,17 +120,20 @@
     .rkrs-cmf-ba { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ---------- 6.2.0: полоса «нужна переавторизация» над полями карточки (только администраторам, без крестика) ----------
+/* Плашка переавторизации внутри блока полей карточки.
    Цвета предупреждений amoCRM; тёмная тема amoCRM — html[data-color-scheme="dark"]. */
 .rkrs-cmf-reauth {
-    --rw-bg: #fff6e8; --rw-line: #f5d9a8; --rw-text: #363b44; --rw-text-2: #6b6d72; --rw-link: #0057a9;
-    display: flex; flex-direction: column; gap: 4px;
-    margin: 10px 0; padding: 10px 12px;
+    --rw-bg: #fff6e8; --rw-line: #f5d9a8; --rw-text: #363b44; --rw-link: #0057a9;
+    display: flex; flex-direction: column; gap: 2px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    margin: 8px 0; padding: 8px 10px;
     background: var(--rw-bg); border: 1px solid var(--rw-line); border-radius: 4px;
-    font: 13px/1.4 "PT Sans", "Helvetica Neue", Arial, sans-serif; color: var(--rw-text-2);
+    font: 13px/1.4 "PT Sans", "Helvetica Neue", Arial, sans-serif; color: var(--rw-text);
 }
 html[data-color-scheme="dark"] .rkrs-cmf-reauth {
-    --rw-bg: #3a3122; --rw-line: #5c4a2a; --rw-text: #e5eaf3; --rw-text-2: #aab3bd; --rw-link: #7fb0ff;
+    --rw-bg: #3a3122; --rw-line: #5c4a2a; --rw-text: #e5eaf3; --rw-link: #7fb0ff;
 }
 .rkrs-cmf-reauth b { font-size: 14px; font-weight: 700; color: var(--rw-text); }
 .rkrs-cmf-reauth a { color: var(--rw-link); font-weight: 700; text-decoration: none; }
