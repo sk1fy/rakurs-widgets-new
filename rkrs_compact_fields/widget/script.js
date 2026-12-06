@@ -1,9 +1,9 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.3',
-    './lib/app/access.js?v=6.2.3',
-    './lib/app/pulse.js?v=6.2.3',
-    './lib/shared/rkrs_activation_form.js?v=6.2.3'
+    './lib/app/api.js?v=6.2.4',
+    './lib/app/access.js?v=6.2.4',
+    './lib/app/pulse.js?v=6.2.4',
+    './lib/shared/rkrs_activation_form.js?v=6.2.4'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
     var activationDrafts = new Map();
     var activationRequests = new Map();
@@ -107,16 +107,13 @@ define([
             box.setAttribute('role', 'status');
             var title = document.createElement('b');
             title.textContent = 'Удобные поля выключены: нужна переавторизация';
-            var text = document.createElement('span');
-            text.textContent = 'Чтобы названия полей снова были видны целиком, переавторизуйте виджет. Это займёт минуту. ';
             var a = document.createElement('a');
             a.href = Access.REINSTALL_URL;
             a.target = '_blank';
             a.rel = 'noopener noreferrer';
             a.textContent = 'Переавторизоваться';
-            text.appendChild(a);
             box.appendChild(title);
-            box.appendChild(text);
+            box.appendChild(a);
             return box;
         }
 
@@ -130,9 +127,9 @@ define([
             for (var i = 0; i < STRIP_ANCHORS.length && !anchor; i++) anchor = document.querySelector(STRIP_ANCHORS[i]);
             var mine = document.querySelector('.' + STRIP);
             if (!anchor) { if (mine) removeStrip(); return; }
-            if (mine && mine.nextElementSibling === anchor) return;
+            if (mine && mine === anchor.firstElementChild) return;
             removeStrip();
-            anchor.parentNode.insertBefore(buildStrip(), anchor);
+            anchor.prepend(buildStrip());
         }
 
         // Один шаг для карточки: доступ есть (или сбой связи у нас, или ещё проверяем) — расширяем названия полей;
