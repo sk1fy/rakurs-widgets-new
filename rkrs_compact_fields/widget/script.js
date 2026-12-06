@@ -1,10 +1,13 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.2',
-    './lib/app/access.js?v=6.2.2',
-    './lib/app/pulse.js?v=6.2.2',
-    './lib/shared/rkrs_activation_form.js?v=6.2.2'
+    './lib/app/api.js?v=6.2.3',
+    './lib/app/access.js?v=6.2.3',
+    './lib/app/pulse.js?v=6.2.3',
+    './lib/shared/rkrs_activation_form.js?v=6.2.3'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
+    var activationDrafts = new Map();
+    var activationRequests = new Map();
+
     return function () {
         var self = this;
 
@@ -26,6 +29,8 @@ define([
         var pulseStarted = false;
         var access = null;
         var summaryWrap = null;  // открытое окно виджета — перерисовываем, когда пришёл ответ сервера
+        var closeSettings = function () {};
+        var SAVE_BUTTON = '.js-widget-save:not(.js-widget-install):not(.js-widget-disable)';
 
         function version() {
             try { return typeof self.get_version === 'function' ? String(self.get_version() || '') : ''; } catch (e) { return ''; }
@@ -298,7 +303,90 @@ define([
                 '</section>';
         }
 
-        async function showActivation(wrap) {
+        function activationKey() {
+            try {
+                var account = window.APP.constant('account');
+                var user = window.APP.constant('user');
+                if (account.id && user.id) return ['rkrs_cmf_activation', account.id, user.id].join('.');
+            } catch (_) {}
+            return null;
+        }
+
+        function writeActivationDraft(key, draft) {
+            if (draft) activationDrafts.set(key, draft); else activationDrafts.delete(key);
+            try {
+                if (draft) window.sessionStorage.setItem(key, JSON.stringify(draft));
+                else window.sessionStorage.removeItem(key);
+            } catch (_) {}
+        }
+
+        function readActivationDraft(key) {
+            if (!key) return null;
+            var draft = activationDrafts.get(key);
+            try { if (!draft) draft = JSON.parse(window.sessionStorage.getItem(key)); } catch (_) {}
+            if (!draft) return null;
+            if (draft.expiresAt > Date.now()) return draft;
+            writeActivationDraft(key, null);
+            return null;
+        }
+
+        function isSavedActivation(draft) {
+            var saved = settingsSafe();
+            return draft && saved.active === 'Y' && saved.activation_changed === draft.id;
+        }
+
+        function finishSavedActivation() {
+            var key = activationKey();
+            var draft = readActivationDraft(key);
+            if (!isSavedActivation(draft)) return Promise.resolve(false);
+
+            var pending = activationRequests.get(draft.id);
+            if (pending) return pending;
+            pending = coreActivation().then(async function (activated) {
+                if (!activated && !await coreActivation(draft.contact)) {
+                    throw new Error('Core не подтвердил активацию');
+                }
+                var current = readActivationDraft(key);
+                if (current && current.id === draft.id) writeActivationDraft(key, null);
+                return true;
+            }).finally(function () { activationRequests.delete(draft.id); });
+            activationRequests.set(draft.id, pending);
+            return pending;
+        }
+
+        async function saveAndActivate(scope, contact) {
+            var key = activationKey();
+            var draft = readActivationDraft(key);
+            if (isSavedActivation(draft) && draft.contact.name === contact.name && draft.contact.phone === contact.phone) {
+                await finishSavedActivation();
+                return;
+            }
+
+            var marker = scope.querySelector('input[name="activation_changed"]');
+            if (!key || !marker) throw new Error('amoCRM ещё не подготовила сохранение');
+            draft = { id: window.crypto.randomUUID(), contact: contact, expiresAt: Date.now() + 600000 };
+            // amoCRM получает только идентификатор попытки. После сохранения Core получает контакт.
+            marker.value = draft.id;
+            marker.dispatchEvent(new Event('input', { bubbles: true }));
+            marker.dispatchEvent(new Event('change', { bubbles: true }));
+            var save = scope.querySelector(SAVE_BUTTON);
+            if (!save || save.disabled || save.getAttribute('aria-disabled') === 'true') {
+                throw new Error('Сохранение пока недоступно');
+            }
+            writeActivationDraft(key, draft);
+            save.click();
+
+            for (var i = 0; i < 20; i++) {
+                if (isSavedActivation(draft)) {
+                    await finishSavedActivation();
+                    return;
+                }
+                await new Promise(function (resolve) { window.setTimeout(resolve, 250); });
+            }
+            throw new Error('amoCRM не подтвердила сохранение');
+        }
+
+        async function showActivation(wrap, scope) {
             summaryWrap = null;
             wrap.textContent = 'Проверяем активацию…';
             function showSummary() {
@@ -307,14 +395,18 @@ define([
                 wrap.innerHTML = summaryHtml(version(), accessStatus());
             }
             try {
-                var activated = await coreActivation();
+                var activated = settingsSafe().active === 'Y' &&
+                    (await finishSavedActivation().catch(function () { return false; }) || await coreActivation());
                 if (!wrap.isConnected) return;
                 if (activated) {
                     showSummary();
                 } else {
-                    ActivationForm.mount(wrap, async function (contact) {
-                        if (!await coreActivation(contact)) throw new Error('Core не подтвердил активацию');
-                    }, showSummary, settingsSafe());
+                    ActivationForm.mount(wrap, function (contact) {
+                        return saveAndActivate(scope, contact);
+                    }, function () {
+                        if (settingsSafe().active === 'Y') startAccess().refresh();
+                        showSummary();
+                    }, (readActivationDraft(activationKey()) || {}).contact || settingsSafe());
                 }
             } catch (_) {
                 if (!wrap.isConnected) return;
@@ -323,7 +415,7 @@ define([
                 retry.type = 'button';
                 retry.className = 'button-input';
                 retry.textContent = 'Повторить';
-                retry.onclick = function () { void showActivation(wrap); };
+                retry.onclick = function () { void showActivation(wrap, scope); };
                 wrap.appendChild(retry);
                 if (isAdmin()) {
                     var reconnect = document.createElement('a');
@@ -352,6 +444,12 @@ define([
                 if (settingsSafe().active !== 'Y') return true;
                 start();
                 startPulse();
+                void finishSavedActivation().catch(function () {});
+                return true;
+            },
+
+            onInstall: function () {
+                void finishSavedActivation().catch(function () {});
                 return true;
             },
 
@@ -362,20 +460,38 @@ define([
             settings: function (modalBody) {
                 includeCSS();
                 var modal = modalBody && modalBody.jquery ? modalBody[0] : modalBody;
+                closeSettings();
                 if (!modal) return true;
-                var old = modal.querySelector('.rkrs-cmf-settings');
-                if (old) old.remove();
 
                 summaryWrap = null;
-                modal.querySelectorAll('.widget_settings_block__item_field').forEach(function (el) { el.style.display = 'none'; });
-                if (settingsSafe().active !== 'Y') return true;
+                var scope = modal.closest('.modal, .modal-window, .widget-settings') ||
+                    modal.closest('.widget_settings_block') || modal;
+                scope.classList.add('rkrs-cmf-market-settings');
+                var wrap = null;
+                var settingsObserver = new MutationObserver(mountWhenInstalled);
 
-                var wrap = document.createElement('div');
-                wrap.className = 'rkrs-cmf-settings';
-                var fields = modal.querySelector('.widget_settings_block__fields') || modal.querySelector('#widget_settings__fields_wrapper');
-                if (fields && fields.parentNode) fields.parentNode.insertBefore(wrap, fields); else modal.appendChild(wrap);
-                startAccess().refresh();
-                void showActivation(wrap);
+                function mountWhenInstalled() {
+                    var active = settingsSafe().active === 'Y';
+                    // «Сохранить» появляется после установки, раньше чем active становится Y.
+                    if (wrap || (!active && !scope.querySelector(SAVE_BUTTON))) return;
+                    settingsObserver.disconnect();
+                    wrap = document.createElement('div');
+                    wrap.className = 'rkrs-cmf-settings';
+                    var fields = modal.querySelector('.widget_settings_block__fields, #widget_settings__fields_wrapper');
+                    if (fields) fields.before(wrap); else modal.appendChild(wrap);
+                    if (active) startAccess().refresh();
+                    void showActivation(wrap, scope);
+                }
+
+                closeSettings = function () {
+                    settingsObserver.disconnect();
+                    scope.classList.remove('rkrs-cmf-market-settings');
+                    if (wrap) wrap.remove();
+                    summaryWrap = null;
+                    closeSettings = function () {};
+                };
+                settingsObserver.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+                mountWhenInstalled();
                 return true;
             },
 
@@ -384,6 +500,7 @@ define([
             },
 
             destroy: function () {
+                closeSettings();
                 stopCard();
                 unmarkFields();
                 window.removeEventListener('focus', refreshAfterOAuth);
