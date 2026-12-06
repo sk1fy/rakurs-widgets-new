@@ -35,16 +35,30 @@
 .rkrs-cav-name {
     display: inline-block;
     flex: 0 1 auto;
-    min-width: 0;
+    min-width: min(6ch, 25%);
     max-width: 190px;
     margin-left: 6px;
     overflow: hidden;
-    color: #92989b;
+    color: #59636e;
     font-size: 13px;
     line-height: 18px;
     white-space: nowrap;
     text-overflow: ellipsis;
     vertical-align: middle;
+}
+
+html[data-color-scheme="dark"] .rkrs-cav-name,
+.dark-theme .rkrs-cav-name {
+    color: #b6c2ce;
+}
+
+.aside__inner:not(.inbox-multiaction_select-all) .notification-inner_selected:not(.notification_checked) .rkrs-cav-name,
+.inbox-messaging-search .notification-inner_selected .rkrs-cav-name {
+    padding-inline: 4px;
+    border-radius: 3px;
+    background-color: #e8f1ff;
+    color: #183d70;
+    font-weight: 700;
 }
 
 /* ---------- окно виджета в amoМаркете после активации: «Меню amo», как у «Счётчика недозвонов» ----------
