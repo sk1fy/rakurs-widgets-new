@@ -20,7 +20,10 @@
             cache: 'no-store',
             headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
         }, TIMEOUT_MS);
-        if (!tokenResponse.ok) return null;
+        if (!tokenResponse.ok) {
+            if (tokenResponse.status === 429 || tokenResponse.status >= 500) throw new Error('amoCRM token service unavailable');
+            return null;
+        }
         var token = (await tokenResponse.json()).token;
         if (typeof token !== 'string' || !token) return null;
 
@@ -47,10 +50,30 @@
 
     async function activation(fetcher, clientId, contact) {
         var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' };
-        var response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input);
-        if (!response || !response.ok) throw new Error('Не удалось получить статус активации');
-        var result = await response.json();
-        if (typeof result.activated !== 'boolean') throw new Error('Некорректный ответ Core');
+        var response;
+        try {
+            response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input);
+        } catch (_) {
+            throw new Error('Не удалось связаться с amoCRM или сервером виджета. Попробуйте ещё раз.');
+        }
+        if (!response) {
+            throw Object.assign(new Error('amoCRM не выдала разрешение на запрос. Откройте настройки виджета и повторите.'), {
+                code: 'activation_token_unavailable'
+            });
+        }
+        var result = await response.json().catch(function () { return null; });
+        if (!response.ok) {
+            var problem = result?.error;
+            var message = 'Сервер временно не смог проверить активацию. Попробуйте ещё раз.';
+            if (problem?.code === 'invalid_activation_contact') message = 'Проверьте имя и номер телефона.';
+            if (problem?.code === 'activation_profile_unavailable') message = 'Не удалось получить профиль пользователя из amoCRM. Попробуйте ещё раз.';
+            if (response.status === 401 || response.status === 403 || problem?.code === 'activation_unavailable') {
+                message = 'Сервер не подтвердил доступ к установке. Попросите администратора проверить подключение виджета.';
+            }
+            if (CLIENT_ID.test(problem?.request_id || '')) message += ' Код запроса: ' + problem.request_id;
+            throw Object.assign(new Error(message), { code: problem?.code });
+        }
+        if (typeof result?.activated !== 'boolean') throw new Error('Сервер не подтвердил состояние активации. Попробуйте ещё раз.');
         return result.activated;
     }
 

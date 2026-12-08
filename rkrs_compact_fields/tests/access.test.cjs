@@ -91,3 +91,19 @@ test('activation sends the entered name and phone using a fresh amoCRM token', a
     }), true);
     assert.equal(tokens, 2);
 });
+
+test('activation exposes a stable diagnostic and a request ID without echoing contact data', async () => {
+    const { activation } = require('../widget/lib/app/access.js');
+    const requestId = '22222222-2222-4222-8222-222222222222';
+    const contact = { name: 'Тест', phone: '+79001234567' };
+    const fetcher = async (url) => url === sdkPath
+        ? Response.json({ token: 'token' })
+        : Response.json({ error: { code: 'invalid_activation_contact', request_id: requestId, message: contact.phone } }, { status: 400 });
+    await assert.rejects(activation(fetcher, clientId, contact), {
+        message: 'Проверьте имя и номер телефона. Код запроса: ' + requestId,
+    });
+    await assert.rejects(activation(async () => new Response(null, { status: 403 }), clientId, contact),
+        { code: 'activation_token_unavailable', message: /amoCRM не выдала разрешение/ });
+    await assert.rejects(activation(async () => new Response(null, { status: 503 }), clientId, contact),
+        /Не удалось связаться/);
+});

@@ -147,6 +147,7 @@ define([], function () {
       this.busy = false;
       this.q("name").value = saved.name || "";
       this.render(this.phone.parse(saved.phone || "", this.cur), true);
+      if (saved.error) this.showError(saved.error);
     }
 
     digits() {
@@ -221,8 +222,8 @@ define([], function () {
       this.setBusy(true);
       try {
         await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat });
-      } catch (_) {
-        this.showError("Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
+      } catch (error) {
+        this.showError(error?.message || "Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
         return;
       }
       this.onSuccess();

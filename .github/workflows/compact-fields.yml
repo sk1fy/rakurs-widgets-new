@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/access.test.cjs
+      - run: node --test tests/*.test.cjs
       - run: find widget -name '*.js' -exec node --check {} \;
       - run: python3 pack.py
       - run: unzip -tq dist/widget.zip
