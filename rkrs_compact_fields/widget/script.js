@@ -1,9 +1,9 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.5',
-    './lib/app/access.js?v=6.2.5',
-    './lib/app/pulse.js?v=6.2.5',
-    './lib/shared/rkrs_activation_form.js?v=6.2.5'
+    './lib/app/api.js?v=6.2.6',
+    './lib/app/access.js?v=6.2.6',
+    './lib/app/pulse.js?v=6.2.6',
+    './lib/shared/rkrs_activation_form.js?v=6.2.6'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
     var activationDrafts = new Map();
     var activationRequests = new Map();
