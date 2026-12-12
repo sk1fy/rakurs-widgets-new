@@ -9,7 +9,7 @@
 Нужен Node.js 20.19+ или 22.12+ (актуальная LTS-версия подойдёт).
 
 ```sh
-cd /Users/nikpeskov/Projects/rakurs/rakurs-widgets-new/rkrs_activity_panel/frontend
+cd rkrs_activity_panel/frontend
 npm ci
 npm run dev
 ```

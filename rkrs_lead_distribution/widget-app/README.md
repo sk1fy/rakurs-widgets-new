@@ -35,6 +35,8 @@ Loader использует документированный `self.$authorized
 
 ```sh
 npm run release
+export COMPANY_ENTRY_CORE_ORIGIN=https://core.example.invalid
+export COMPANY_ENTRY_FRONTEND_ORIGIN=https://team.example.invalid
 npm run package:widget -- --assets-url https://ASSETS-HOST/distribution --api-url https://CORE-HOST/api/v1/widget/distribution
 ```
 
@@ -88,7 +90,7 @@ Observe → live создаёт новую границу, прошлые наб
 admin listener и межсервисный транспорт остаются приватными. Production переключение
 и установка не выполнялись, example.test ZIP служит только проверке упаковки.
 
-## Независимое ревью 04.10.2026
+## Архив ревью от 04.10.2026
 
 Проверены требования и комментарии РС-08/РС-10 (и общий интерфейс РС-07) List
 «Rakurs Infrastructure 2.0», роли, SDK transport, lifecycle, общий контракт правил и

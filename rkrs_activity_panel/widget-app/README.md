@@ -96,6 +96,9 @@ API origin должен вести к Core; application origin — к React-па
 симулятор. Для ZIP загрузчика используется существующая команда:
 
 ```sh
+export COMPANY_ENTRY_CORE_ORIGIN=https://core.example.invalid
+export COMPANY_ENTRY_FRONTEND_ORIGIN=https://team.example.invalid
+export RKRS_ACTIVATION_CORE_ORIGIN=https://api.example.invalid
 npm run package:widget -- --assets-url https://assets.example.invalid/activity
 ```
 
