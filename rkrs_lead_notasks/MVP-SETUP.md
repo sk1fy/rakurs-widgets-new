@@ -7,6 +7,8 @@
 Перед обновлением ZIP разверните Core со схемой 36 и backend TeamOS со схемой 42, затем обновите интерфейс TeamOS. После этого загрузите ZIP в существующую интеграцию amoCRM. Для аккаунта amoCRM в Core должна быть зарегистрирована интеграция `task-control`, а компании TeamOS нужен доступ к этому аккаунту.
 
 ```sh
+export COMPANY_ENTRY_CORE_ORIGIN=https://core.example.invalid
+export COMPANY_ENTRY_FRONTEND_ORIGIN=https://team.example.invalid
 TASK_CONTROL_CORE_ORIGIN=https://YOUR_CORE_HOST \
 TASK_CONTROL_BACKEND_ORIGIN=https://YOUR_TEAM_OS_API_HOST \
 sh scripts/build.sh

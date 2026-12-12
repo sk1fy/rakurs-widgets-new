@@ -1,5 +1,7 @@
 # Архитектура виджета активности
 
+Историческое описание прототипа. См. [выпуск](mvp-release.md) и [рабочую веб-панель](../../rkrs_activity_panel/web-panel/README.md).
+
 Статус на 30.09.2026: готов локальный прототип. Тонкий загрузчик находится в `widget/`, отдельно собираемый UMD-модуль и симулятор CRM — в `widget-app/`. Инструкция запуска и контракты — в [widget-app/README.md](../../rkrs_activity_panel/widget-app/README.md). Предпросмотр: `http://127.0.0.1:5174/`.
 
 Пути `widget/` и `widget-app/` ниже указаны относительно `rkrs_activity_panel/`.
@@ -12,8 +14,8 @@
 
 ## Исходники
 
-- Текущий виджет: `/Users/nikpeskov/Projects/rakurs/rakurs-widgets-dev/rkrs_activity_panel/widget/`.
-- Эталон загрузчика: `/Users/nikpeskov/Projects/rakurs-widgets-react/rkrs_a5x/widget/script.js`.
+- Текущий виджет: `rkrs_activity_panel/widget/`.
+- Эталон загрузчика: `rakurs-widgets-react/rkrs_a5x/widget/script.js`.
 - Сборка и выпуск удалённого бандла в примере: `rkrs_a5x/app/vite.config.ts` и `rkrs_a5x/app/scripts/release.mjs` внутри `rakurs-widgets-react`.
 
 В `widget/script.js` исходного проекта находятся AMD-обёртка, бизнес-логика, API, состояние, стили, DOM-обработчики и callbacks amoCRM. В его `manifest.json` указаны локации `settings` и `everywhere`; идентификатор приложения в коде — `rkrs_activity`. В новой версии `widget/script.js` уже вынесен в тонкий загрузчик.

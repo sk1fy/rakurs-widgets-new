@@ -1,0 +1,98 @@
+name: Widget packages
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/widget-packages.yml'
+      - 'shared/**'
+      - 'integration-packages/**'
+      - 'rkrs_activity_panel/widget/**'
+      - 'rkrs_activity_panel/widget-app/**'
+      - 'rkrs_lead_distribution/**'
+      - 'rkrs_lead_notasks/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/widget-packages.yml'
+      - 'shared/**'
+      - 'integration-packages/**'
+      - 'rkrs_activity_panel/widget/**'
+      - 'rkrs_activity_panel/widget-app/**'
+      - 'rkrs_lead_distribution/**'
+      - 'rkrs_lead_notasks/**'
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            rkrs_activity_panel/widget-app/package-lock.json
+            rkrs_lead_distribution/widget-app/package-lock.json
+      - name: Install widget dependencies
+        run: |
+          npm ci --prefix rkrs_activity_panel/widget-app
+          npm ci --prefix rkrs_lead_distribution/widget-app
+      - name: Build fixture packages
+        env:
+          COMPANY_ENTRY_CORE_ORIGIN: https://core.example.invalid
+          COMPANY_ENTRY_FRONTEND_ORIGIN: https://teamos.example.invalid
+          VITE_ACTIVITY_API_ORIGIN: https://core.example.invalid
+          VITE_ACTIVITY_APP_ORIGIN: https://panel.example.invalid
+          RKRS_ACTIVATION_CORE_ORIGIN: https://core.example.invalid
+          TASK_CONTROL_CORE_ORIGIN: https://core.example.invalid
+          TASK_CONTROL_BACKEND_ORIGIN: https://api.example.invalid
+        run: |
+          (
+            cd rkrs_activity_panel/widget-app
+            npm run release
+            npm run package:widget -- --assets-url https://assets.example.invalid/activity
+          )
+          (
+            cd rkrs_lead_distribution/widget-app
+            npm run release
+            npm run package:widget -- --assets-url https://assets.example.invalid/distribution --api-url https://core.example.invalid/api/v1/widget/distribution
+          )
+          sh rkrs_lead_notasks/scripts/build.sh
+      - name: Test shared modules and packaged settings
+        run: |
+          node --test shared/account-license.test.cjs shared/company-entry/*.test.cjs
+          npm run check --prefix rkrs_lead_notasks
+          npm test --prefix rkrs_lead_notasks
+      # Distribution tests rebuild the ZIP with their own fixture origins.
+      - name: Test Activity and Distribution after checking packaged settings
+        run: |
+          npm test --prefix rkrs_activity_panel/widget-app
+          npm test --prefix rkrs_lead_distribution/widget-app
+      - name: Verify private integration packages
+        run: |
+          cd integration-packages
+          python3 rakurscrm-manager/pack.py --output manager.zip
+          python3 system-check/pack.py
+          python3 system-check-loader/pack.py
+          for archive in manager.zip system-check/dist/widget.zip system-check-loader/dist/widget.zip; do
+            unzip -tq "$archive"
+            unzip -p "$archive" manifest.json | python3 -m json.tool >/dev/null
+            unzip -p "$archive" script.js | node --check
+            unzip -p "$archive" images/logo.png > /dev/null
+          done
+          cd system-check-loader/dist/public
+          release=$(node -p "require('./release.json').release")
+          test -s "$release/style.css"
+          test -s "$release/app.js"
+          for script in "$release"/*.js "$release"/lib/*.js; do
+            node --check "$script"
+          done

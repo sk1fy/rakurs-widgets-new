@@ -17,13 +17,16 @@ pilot и панель; история прежней установки авто
 
 ## Публичные параметры
 
-Перед сборкой оператор фиксирует три адреса в журнале выпуска:
+Перед сборкой оператор фиксирует публичные параметры в журнале выпуска:
 
 | Параметр | Назначение |
 | --- | --- |
 | `ACTIVITY_API_ORIGIN` | HTTPS origin Core, без пути, query и fragment |
 | `ACTIVITY_APP_ORIGIN` | HTTPS origin React-приложения, доступного от `/` |
 | `ACTIVITY_ASSETS_URL` | HTTPS URL директории с `release.json` и UMD |
+| `COMPANY_ENTRY_CORE_ORIGIN` | HTTPS origin Core для входа в компанию |
+| `COMPANY_ENTRY_FRONTEND_ORIGIN` | HTTPS origin TeamOS |
+| `RKRS_ACTIVATION_CORE_ORIGIN` | HTTPS origin Core для формы активации |
 
 Core выдаёт вход в настройки как `APP_ORIGIN/#/settings/panels`: публикация
 React только в подкаталоге без корневого маршрута не подходит. В Core
@@ -40,6 +43,9 @@ cd rkrs_activity_panel/widget-app
 npm ci
 VITE_ACTIVITY_API_ORIGIN="$ACTIVITY_API_ORIGIN" \
 VITE_ACTIVITY_APP_ORIGIN="$ACTIVITY_APP_ORIGIN" npm run release
+export COMPANY_ENTRY_CORE_ORIGIN="${COMPANY_ENTRY_CORE_ORIGIN:?}"
+export COMPANY_ENTRY_FRONTEND_ORIGIN="${COMPANY_ENTRY_FRONTEND_ORIGIN:?}"
+export RKRS_ACTIVATION_CORE_ORIGIN="${RKRS_ACTIVATION_CORE_ORIGIN:?}"
 npm run package:widget -- --assets-url "$ACTIVITY_ASSETS_URL"
 cd ../web-panel
 npm ci
@@ -51,7 +57,7 @@ VITE_DATA_MODE=live VITE_ACTIVITY_API_BASE="$ACTIVITY_API_ORIGIN" \
 
 - `widget-app/dist-remote/`: именованный по SHA-256 UMD и `release.json`.
 - `widget-app/dist-package/rkrs-activity-prototype.zip`: загрузчик,
-  `manifest.json`, `i18n/`, `images/`; имя ZIP историческое, runtime — live.
+  `manifest.json`, `i18n/`, `images/`, `lib/`; имя ZIP историческое, runtime — live.
 - `web-panel/dist/`: production React. Симулятор и `dist-preview/` не публикуются.
 
 Не запускать `npm test` после финальной сборки UMD: эта команда пересобирает
