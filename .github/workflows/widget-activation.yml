@@ -7,6 +7,11 @@ on:
       - 'rkrs_client_avatar/**'
       - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
+      - 'shared/activation-promo*'
+      - 'shared/saved-activation.js'
+      - 'rkrs_compact_fields/**'
+      - 'rkrs_activity_panel/widget/**'
+      - 'integration-packages/system-check*/**'
   push:
     branches: [main]
     paths:
@@ -14,11 +19,29 @@ on:
       - 'rkrs_client_avatar/**'
       - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
+      - 'shared/activation-promo*'
+      - 'shared/saved-activation.js'
+      - 'rkrs_compact_fields/**'
+      - 'rkrs_activity_panel/widget/**'
+      - 'integration-packages/system-check*/**'
 
 permissions:
   contents: read
 
 jobs:
+  promo:
+    name: Activation forms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix rkrs_activity_panel/widget-app --ignore-scripts
+      - run: node --test shared/activation-promo.test.cjs
   widget:
     strategy:
       matrix:

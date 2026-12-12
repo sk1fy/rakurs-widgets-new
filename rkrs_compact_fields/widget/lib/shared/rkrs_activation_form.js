@@ -1,4 +1,4 @@
-define([], function () {
+define(['../activation-promo.js'], function (promo) {
   'use strict';
 
   var FALLBACK_COUNTRIES = [
@@ -127,6 +127,7 @@ define([], function () {
       this.phone = makePhone(FALLBACK_COUNTRIES);
       this.cur = this.phone.ru;
       this.fillCountries();
+      this.promo = promo.insertBefore(this.q("error"));
 
       const inp = this.q("phone");
       this.q("name").addEventListener("input", () => this.render(this.phone.parse(inp.value, this.cur), false));
@@ -146,6 +147,7 @@ define([], function () {
       });
       this.busy = false;
       this.q("name").value = saved.name || "";
+      this.promo.value = saved.promo_code || "";
       this.render(this.phone.parse(saved.phone || "", this.cur), true);
       if (saved.error) this.showError(saved.error);
     }
@@ -203,6 +205,7 @@ define([], function () {
 
     setBusy(busy) {
       this.busy = busy;
+      this.promo.disabled = busy;
       this.q("submit").disabled = busy || !this.complete;
       this.q("submit-text").hidden = busy;
       this.q("submit-wait").hidden = !busy;
@@ -221,9 +224,14 @@ define([], function () {
       this.q("error").hidden = true;
       this.setBusy(true);
       try {
-        await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat });
+        await this.activate({
+          name: this.q("name").value.trim(),
+          phone: "+" + number.country.code + number.nat,
+          ...promo.fields(this.promo.value)
+        });
       } catch (error) {
         this.showError(error?.message || "Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
+        if (error?.code === "invalid_promo_code") this.promo.focus();
         return;
       }
       this.onSuccess();

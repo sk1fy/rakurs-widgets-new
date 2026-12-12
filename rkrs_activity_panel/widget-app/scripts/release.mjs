@@ -75,3 +75,4 @@ for (const name of ["company-entry.js", "company-entry-deployment.js", "installa
   copyFileSync(path.join(root, "../widget/lib", name), path.join(root, "public/widget-assets/lib", name));
 }
 copyFileSync(path.join(root, "../../shared/account-license.js"), path.join(root, "public/widget-assets/lib/account-license.js"));
+copyFileSync(path.join(root, "../../shared/activation-promo.js"), path.join(root, "public/widget-assets/lib/activation-promo.js"));

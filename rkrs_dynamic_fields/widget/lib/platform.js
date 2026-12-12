@@ -1,11 +1,14 @@
-define(['./deployment.js'], function (deployment) {
+define(['./deployment.js', './activation-promo.js'], function (deployment, promo) {
     'use strict';
 
     async function json(url, options) {
         const response = await fetch(url, {
             credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000), ...options
         });
-        if (!response.ok) throw Error('HTTP ' + response.status);
+        if (!response.ok) {
+            await promo.check(response);
+            throw Error('HTTP ' + response.status);
+        }
         return response.json();
     }
 

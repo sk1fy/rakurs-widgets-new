@@ -1,9 +1,9 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.6',
-    './lib/app/access.js?v=6.2.6',
-    './lib/app/pulse.js?v=6.2.6',
-    './lib/shared/rkrs_activation_form.js?v=6.2.6'
+    './lib/app/api.js?v=6.2.7',
+    './lib/app/access.js?v=6.2.7',
+    './lib/app/pulse.js?v=6.2.7',
+    './lib/shared/rkrs_activation_form.js?v=6.2.7'
 ], function ($, createApi, Access, Pulse, ActivationForm) {
     var activationDrafts = new Map();
     var activationRequests = new Map();
@@ -343,11 +343,15 @@ define([
             var key = activationKey();
             var draft = readActivationDraft(key);
             if (!isSavedActivation(draft)) return Promise.resolve(false);
+            if (draft.invalidPromo) {
+                // onInstall may have finished the POST while the settings dialog was waiting for Save.
+                return Promise.reject(Object.assign(new Error(draft.error), { code: 'invalid_promo_code' }));
+            }
 
             var pending = activationRequests.get(draft.id);
             if (pending) return pending;
             pending = coreActivation().then(async function (activated) {
-                if (!activated) await activateContact(key, draft);
+                if (!activated || draft.contact.promo_code) await activateContact(key, draft);
                 else if (readActivationDraft(key)?.id === draft.id) writeActivationDraft(key, null);
                 return true;
             }).finally(function () { activationRequests.delete(draft.id); });
@@ -363,7 +367,9 @@ define([
                 if (readActivationDraft(key)?.id === draft.id) writeActivationDraft(key, null);
             } catch (error) {
                 if (readActivationDraft(key)?.id === draft.id) {
-                    writeActivationDraft(key, Object.assign({}, draft, { error: error.message }));
+                    writeActivationDraft(key, Object.assign({}, draft, {
+                        error: error.message, invalidPromo: error.code === 'invalid_promo_code'
+                    }));
                 }
                 throw error;
             }
@@ -372,7 +378,8 @@ define([
         async function saveAndActivate(scope, contact) {
             var key = activationKey();
             var draft = readActivationDraft(key);
-            if (isSavedActivation(draft) && draft.contact.name === contact.name && draft.contact.phone === contact.phone) {
+            if (isSavedActivation(draft) && !draft.invalidPromo && draft.contact.name === contact.name &&
+                draft.contact.phone === contact.phone && draft.contact.promo_code === contact.promo_code) {
                 await finishSavedActivation();
                 return;
             }
@@ -431,7 +438,13 @@ define([
                 }, draft ? Object.assign({}, draft.contact, { error: draft.error }) : settingsSafe());
             }
             try {
-                var activated = await finishSavedActivation().catch(function () { return false; }) || await coreActivation();
+                var restored = await finishSavedActivation().catch(function () { return false; });
+                // GET only confirms activation. Keep a pending promo editable until its POST succeeds.
+                if (!restored && readActivationDraft(activationKey())?.contact?.promo_code) {
+                    showForm();
+                    return;
+                }
+                var activated = restored || await coreActivation();
                 if (!wrap.isConnected) return;
                 if (activated) {
                     var draftKey = activationKey();

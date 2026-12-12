@@ -1,7 +1,6 @@
-define(['./phone.js'], function (phones) {
+define(['./phone.js', './activation-promo.js', './saved-activation.js'], function (phones, promo, savedActivation) {
     'use strict';
     const origin = 'https://core.rkrs.ru';
-    const syncing = new Map();
 
     function context(widget) {
         const settings = widget.get_settings();
@@ -28,30 +27,15 @@ define(['./phone.js'], function (phones) {
         if (contact) headers['Content-Type'] = 'application/json';
         const result = await fetch(origin + '/api/v1/widget/activation', {
             method, headers, credentials: 'omit', cache: 'no-store',
-            body: contact && JSON.stringify({ phone: contact.phone, consent_version: 'contact-v1' })
+            body: contact && JSON.stringify({ phone: contact.phone, consent_version: 'contact-v1', ...promo.fields(contact.promo_code) })
         });
+        await promo.check(result);
         if (!result.ok) throw Error('Core пока не подтвердил активацию. Проверьте подключение и повторите проверку.');
         return result.json();
     }
 
-    // The SDK may destroy the dialog during Save. Resume only for this tab,
-    // installer and the exact settings that amoCRM reports as saved.
     function sync(widget) {
-        const ctx = context(widget);
-        if (!ctx || ctx.settings.active !== 'Y') return Promise.resolve(false);
-        const saved = ctx.settings.system_contact;
-        if (!saved || sessionStorage.getItem(ctx.key) !== saved) return Promise.resolve(false);
-        if (!syncing.has(ctx.key)) {
-            const task = request(widget, 'GET').then(result =>
-                result.activated ? result : request(widget, 'POST', JSON.parse(saved))
-            ).then(result => {
-                if (!result.activated) return false;
-                if (sessionStorage.getItem(ctx.key) === saved) sessionStorage.removeItem(ctx.key);
-                return true;
-            }).catch(() => false).finally(() => syncing.delete(ctx.key));
-            syncing.set(ctx.key, task);
-        }
-        return syncing.get(ctx.key);
+        return savedActivation.sync(context(widget), (method, contact) => request(widget, method, contact), false);
     }
 
     function mount(widget, target, stylesheet) {
@@ -88,13 +72,14 @@ define(['./phone.js'], function (phones) {
         const get = selector => root.querySelector(selector);
         const phone = get('[type=tel]'), select = get('select');
         const submit = get('.rkrs-system-af__btn'), status = get('[role=status]');
+        const promoInput = promo.insertBefore(submit, 'rkrs-system-af');
         const ctx = context(widget);
         let saving = false;
         for (const country of phones.countries) select.add(new Option(country.name + ' +' + country.code));
         let country = phones.ru;
         function digits() { return phone.value.replace(/\D/g, ''); }
         function valid() { return digits().length === country.len; }
-        function refresh() { submit.disabled = saving || !valid(); }
+        function refresh() { submit.disabled = saving || !valid(); promoInput.disabled = saving; }
         function format(number) {
             country = number.country;
             select.selectedIndex = phones.countries.indexOf(country);
@@ -119,7 +104,15 @@ define(['./phone.js'], function (phones) {
                 status.textContent = 'Форма сохранения amoCRM недоступна. Откройте настройки виджета заново.';
                 return;
             }
-            const value = JSON.stringify({ phone: '+' + country.code + digits() });
+            let code;
+            try {
+                code = promo.fields(promoInput.value);
+            } catch (error) {
+                status.textContent = error.message;
+                promoInput.focus();
+                return;
+            }
+            const value = JSON.stringify({ phone: '+' + country.code + digits(), ...code });
             field.value = value;
             for (const type of ['input','change']) field.dispatchEvent(new Event(type, { bubbles: true }));
             if (save.disabled) { status.textContent = 'Сохранение ещё недоступно в amoCRM.'; return; }
@@ -155,6 +148,7 @@ define(['./phone.js'], function (phones) {
             try {
                 const saved = JSON.parse(ctx.settings.system_contact);
                 phone.value = saved.phone || '';
+                promoInput.value = saved.promo_code || '';
             } catch (_) { /* Settings from an earlier package can be empty. */ }
         }
         format(phones.parse(phone.value, country));
@@ -185,5 +179,5 @@ define(['./phone.js'], function (phones) {
         }
     }
 
-    return { mount, sync, showWhenActivated };
+    return { mount, sync: widget => sync(widget).catch(() => false), showWhenActivated };
 });

@@ -14,12 +14,20 @@ function setupSettings(activate) {
     let saveClicks = 0;
     let showSave = true;
     let showDisable = false;
-    const save = { click: () => saveClicks++ };
+    const marker = { dispatchEvent() {} };
+    const save = {
+        getAttribute: () => null,
+        click() {
+            saveClicks++;
+            sdk.get_settings = () => ({ active: 'Y', activation_changed: marker.value });
+        },
+    };
     const modal = {
         classList: { add() {}, remove() {} },
         closest() { return this; },
         appendChild(panel) { panels.push(panel); },
         querySelector(selector) {
+            if (selector === 'input[name="activation_changed"]') return marker;
             if (selector === '.js-widget-disable') return showDisable ? {} : null;
             return showSave && selector.includes('js-widget-save') ? save : null;
         },
@@ -47,6 +55,7 @@ function setupSettings(activate) {
                 appendChild() {},
             }),
         },
+        Event,
         MutationObserver: class { observe() {} disconnect() {} },
         window: {
             APP: { constant: (key) => ({ id: key === 'account' ? 1 : 2 }) },
@@ -145,4 +154,28 @@ test('a failed status check on an installed widget keeps the error instead of sh
     assert.equal(settings.forms.length, 0);
     assert.match(settings.panels.at(-1).innerHTML, /Настраивать ничего не нужно/);
     assert.deepEqual(settings.requests, ['GET', 'GET']);
+});
+
+test('a saved promo is posted even after a positive status and a rejection can be cleared on reopen', async () => {
+    const posts = [];
+    const settings = setupSettings(async contact => {
+        if (!contact) return settings.saveClicks > 0;
+        posts.push(contact);
+        if (contact.promo_code) {
+            throw Object.assign(new Error('Недействительный промокод'), { code: 'invalid_promo_code' });
+        }
+        return true;
+    });
+    settings.sdk.get_settings = () => ({ active: 'N' });
+    await settings.open();
+    const contact = { name: 'Тест', phone: '+79001234567' };
+    const rejected = { ...contact, promo_code: 'BAD-1' };
+    await assert.rejects(settings.forms[0].submit(rejected), /Недействительный промокод/);
+    assert.equal(settings.saveClicks, 1);
+    await settings.open();
+    assert.equal(settings.forms[1].saved.promo_code, 'BAD-1');
+    assert.match(settings.forms[1].saved.error, /Недействительный промокод/);
+    await settings.forms[1].submit(contact);
+    assert.deepEqual(posts, [rejected, contact]);
+    assert.equal(settings.stored.size, 0);
 });

@@ -6,11 +6,11 @@ const vm = require('node:vm');
 
 const integration = '292d5a53-6f1c-43ef-9ee7-76c57c831faa';
 
-function fixture({ activated = false, pendingPhone, access, activationResponse } = {}) {
+function fixture({ activated = false, pendingPhone, pendingPromo, access, activationResponse } = {}) {
     const calls = [];
     const session = new Map();
     const widget = { get_settings: () => ({
-        oauth_client_uuid: integration, active: 'Y', system_contact: pendingPhone && JSON.stringify({ name: 'Анна', phone: pendingPhone })
+        oauth_client_uuid: integration, active: 'Y', system_contact: pendingPhone && JSON.stringify({ name: 'Анна', phone: pendingPhone, promo_code: pendingPromo })
     }) };
     if (pendingPhone) session.set('rkrs_advanced_fields.42.' + integration + '.12', widget.get_settings().system_contact);
     const env = {
@@ -40,8 +40,10 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
         });
         return result;
     }
-    const platform = moduleAt('platform.js', { origin: 'https://platform.test' });
-    const activation = moduleAt('activation.js', {}, platform);
+    const promo = require('../../shared/activation-promo.js');
+    const platform = moduleAt('platform.js', { origin: 'https://platform.test' }, promo);
+    const saved = moduleAt('../../../shared/saved-activation.js', promo);
+    const activation = moduleAt('activation.js', {}, platform, promo, saved);
     const createAccess = moduleAt('app/access.js', activation, platform);
     return {
         calls, session,
@@ -86,4 +88,14 @@ test('invalid activation status stays an error without inviting a second activat
     const f = fixture({ activationResponse: { activated: 'false' } });
     assert.equal((await f.check()).status, 'error');
     assert.equal(f.calls.length, 2);
+});
+
+test('a saved promo still needs a POST when another request has already activated the account', async () => {
+    const f = fixture({ activated: true, pendingPhone: '+79990000000', pendingPromo: 'my-code', access: { active: true } });
+    assert.equal((await f.check()).status, 'active');
+    const post = f.calls.find(call => call.url.endsWith('/activation') && call.options.method === 'POST');
+    assert.deepEqual(JSON.parse(post.options.body), {
+        name: 'Анна', phone: '+79990000000', consent_version: 'contact-v1', promo_code: 'MY-CODE'
+    });
+    assert.equal(f.session.size, 0);
 });

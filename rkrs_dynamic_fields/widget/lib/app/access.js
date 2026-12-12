@@ -17,8 +17,10 @@ define(['../activation.js', '../platform.js'], function (activation, platform) {
                 result = activated
                     ? await platform.access(widget)
                     : { status: 'unactivated', paidTo: '' };
-            } catch (_) {
-                result = { status: 'error', paidTo: '' };
+            } catch (error) {
+                result = error.code === 'invalid_promo_code'
+                    ? { status: 'unactivated', paidTo: '', promoError: error.message }
+                    : { status: 'error', paidTo: '' };
             }
             if (!running || current !== generation) return;
             pending = false;

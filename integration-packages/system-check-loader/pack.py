@@ -12,6 +12,8 @@ for name in ("card.js", "editor.js", "preferences.js", "editor.css", "loader-dia
     files[name] = root / "runtime" / name
 for name in ("phone.js", "installation-activation.js"):
     files["lib/" + name] = shared / "lib" / name
+for name in ("activation-promo.js", "saved-activation.js"):
+    files["lib/" + name] = root.parents[1] / "shared" / name
 digest = hashlib.sha256()
 for name, source in sorted(files.items()):
     digest.update(name.encode() + b"\0" + hashlib.sha256(source.read_bytes()).digest())

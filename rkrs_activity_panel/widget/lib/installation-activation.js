@@ -1,4 +1,4 @@
-define([], function () {
+define(['./activation-promo.js'], function (promo) {
     'use strict';
 
     var unavailable = { destroy: function () {} };
@@ -47,6 +47,7 @@ define([], function () {
         form.appendChild(profile);
         form.appendChild(phoneLabel);
         form.appendChild(consentLabel);
+        var promoInput = promo.insertBefore(consentLabel, null);
         form.appendChild(submit);
         host.appendChild(heading);
         host.appendChild(status);
@@ -75,6 +76,7 @@ define([], function () {
                 method: method, mode: 'cors', credentials: 'omit', cache: 'no-store',
                 headers: headers, body: body && JSON.stringify(body), signal: controller.signal
             });
+            await promo.check(response);
             return { status: response.status, value: response.ok ? await response.json() : null };
         }
 
@@ -117,13 +119,15 @@ define([], function () {
             if (busy || !form.reportValidity()) { return; }
             busy = true;
             submit.disabled = true;
+            promoInput.disabled = true;
             status.textContent = 'Сохраняем контакт…';
             try {
-                var response = await request('POST', { phone: phone.value, consent_version: 'contact-v1' });
+                var response = await request('POST', { phone: phone.value, consent_version: 'contact-v1', ...promo.fields(promoInput.value) });
                 if (controller.signal.aborted) { return; }
                 if (response.status === 200 && response.value.activated === true) {
                     form.hidden = true;
                     phone.value = '';
+                    promoInput.value = '';
                     status.textContent = 'Виджет активирован. Контакт сохранён.';
                 } else {
                     status.textContent = response.status === 400
@@ -131,10 +135,14 @@ define([], function () {
                         : 'Не удалось подтвердить активацию. Повторите попытку.';
                 }
             } catch (error) {
-                if (!controller.signal.aborted) { status.textContent = 'Сервис активации недоступен. Повторите попытку.'; }
+                if (!controller.signal.aborted) {
+                    status.textContent = error.code === 'invalid_promo_code' ? error.message
+                        : 'Сервис активации недоступен. Повторите попытку.';
+                }
             } finally {
                 busy = false;
                 submit.disabled = false;
+                promoInput.disabled = false;
             }
         };
         void check();

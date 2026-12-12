@@ -1,11 +1,11 @@
 define([
-    './lib/app/api.js?v=2.0.3',
-    './lib/app/inbox.js?v=2.0.3',
-    './lib/app/access.js?v=2.0.3',
-    './lib/app/notice.js?v=2.0.3',
-    './lib/shared/rkrs_activation_form.js?v=2.0.3',
-    './lib/platform.js?v=2.0.3',
-    './lib/account-license.js?v=2.0.3'
+    './lib/app/api.js?v=2.0.8',
+    './lib/app/inbox.js?v=2.0.8',
+    './lib/app/access.js?v=2.0.8',
+    './lib/app/notice.js?v=2.0.8',
+    './lib/shared/rkrs_activation_form.js?v=2.0.8',
+    './lib/platform.js?v=2.0.8',
+    './lib/account-license.js?v=2.0.8'
 ], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense) {
     return function () {
         var self = this;

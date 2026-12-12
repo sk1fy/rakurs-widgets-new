@@ -11,7 +11,7 @@ test('activation sends the entered contact name and phone to Core', async () => 
     const source = readFileSync(require.resolve('../widget/lib/platform.js'), 'utf8');
     vm.runInNewContext(source, {
         AbortSignal,
-        define: (_, factory) => { platform = factory({ coreOrigin: 'https://core.test' }); },
+        define: (_, factory) => { platform = factory({ coreOrigin: 'https://core.test' }, require('../../shared/activation-promo.js')); },
         async fetch(url, options) {
             requests.push({ url, options });
             if (url === '/ajax/v2/integrations/' + uuid + '/disposable_token') {

@@ -47,6 +47,7 @@ if (configured === source) throw new Error("Missing loader URL placeholder.");
 writeFileSync(path.join(staging, "script.js"), configured);
 execFileSync(process.execPath, [path.join(root, "../../shared/company-entry/sync.mjs"), "--target", staging], { env: process.env });
 cpSync(path.join(root, "../../shared/account-license.js"), path.join(staging, "lib/account-license.js"));
+cpSync(path.join(root, "../../shared/activation-promo.js"), path.join(staging, "lib/activation-promo.js"));
 const activationOrigin = process.env.RKRS_ACTIVATION_CORE_ORIGIN ?? "";
 if (activationOrigin) {
   const core = new URL(activationOrigin);

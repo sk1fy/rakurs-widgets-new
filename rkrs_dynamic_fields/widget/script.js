@@ -5511,6 +5511,7 @@ define([
                 settingsAccessHost = null;
                 if (accessShown.status === 'unactivated') {
                     if (!form) form = activation.mount(self, target, access.refresh);
+                    if (form && accessShown.promoError) form.showPromoError(accessShown.promoError);
                     return;
                 }
                 if (form) form.destroy();

@@ -1,4 +1,4 @@
-define(['./deployment.js'], function (deployment) {
+define(['./deployment.js', './activation-promo.js'], function (deployment, promo) {
     'use strict';
 
     const activationPath = '/api/v1/widget/activation';
@@ -12,6 +12,7 @@ define(['./deployment.js'], function (deployment) {
             ...options
         });
         if (!response.ok) {
+            await promo.check(response);
             const error = new Error('HTTP ' + response.status);
             error.status = response.status;
             throw error;
@@ -37,7 +38,7 @@ define(['./deployment.js'], function (deployment) {
 
     async function activation(widget, contact) {
         const response = contact
-            ? await core(widget, activationPath, 'POST', { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' })
+            ? await core(widget, activationPath, 'POST', { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', ...promo.fields(contact.promo_code) })
             : await core(widget, activationPath, 'GET');
         const result = await response.json();
         if (typeof result.activated !== 'boolean' || (contact && !result.activated)) {

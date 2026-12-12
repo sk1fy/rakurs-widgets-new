@@ -1,8 +1,8 @@
 // Проверка подключения виджета к Core через одноразовый токен amoCRM.
 (function (root, factory) {
-    if (typeof define === 'function' && define.amd) define([], factory);
-    else if (typeof module === 'object' && module.exports) module.exports = factory();
-})(this, function () {
+    if (typeof define === 'function' && define.amd) define(['../activation-promo.js'], factory);
+    else if (typeof module === 'object' && module.exports) module.exports = factory(require('../../../../shared/activation-promo.js'));
+})(this, function (promo) {
     'use strict';
 
     var CORE = 'https://core.rkrs.ru';
@@ -49,7 +49,7 @@
     }
 
     async function activation(fetcher, clientId, contact) {
-        var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' };
+        var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', ...promo.fields(contact.promo_code) };
         var response;
         try {
             response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input);
@@ -63,6 +63,7 @@
         }
         var result = await response.json().catch(function () { return null; });
         if (!response.ok) {
+            await promo.check(response, result);
             var problem = result?.error;
             var message = 'Сервер временно не смог проверить активацию. Попробуйте ещё раз.';
             if (problem?.code === 'invalid_activation_contact') message = 'Проверьте имя и номер телефона.';
