@@ -19,25 +19,29 @@ function setupSettings(activate) {
         classList: { add() {}, remove() {} },
         closest() { return this; },
         appendChild(panel) { panels.push(panel); },
+        querySelectorAll(selector) { return this.querySelector(selector) ? [{}] : []; },
         querySelector(selector) {
             if (selector === '.js-widget-disable') return showDisable ? {} : null;
             return showSave && selector.includes('js-widget-save') ? save : null;
         },
     };
     const sdk = { get_settings: () => ({ active: 'Y' }) };
-    vm.runInNewContext(script, {
+    let shared;
+    const env = {
+        getComputedStyle: () => ({}),
         define: (_, factory) => factory(
             {},
             () => ({}),
             {
                 activation: async (_, __, contact) => {
                     requests.push(contact ? 'POST' : 'GET');
-                    return activate(contact);
+                    return { activated: await activate(contact), episode: 'episode-1' };
                 },
                 createAccess: () => ({ start() {}, refresh() {}, getStatus: () => 'active' }),
             },
             {},
             { mount: (host, submit, success, saved) => forms.push({ submit, success, saved }) },
+            shared,
         ).call(sdk),
         document: {
             getElementById: () => ({ getAttribute: () => '/style.css' }),
@@ -58,7 +62,11 @@ function setupSettings(activate) {
                 removeItem: (key) => stored.delete(key),
             },
         },
+    };
+    vm.runInNewContext(readFileSync(require.resolve('../../shared/widget-activation.js'), 'utf8'), {
+        ...env, define: (_, factory) => { shared = factory(); }
     });
+    vm.runInNewContext(script, env);
     return {
         sdk, stored, requests, forms, panels,
         get saveClicks() { return saveClicks; },
@@ -94,11 +102,11 @@ test('an installed widget submits to Core without closing amoCRM settings and re
     assert.equal(settings.saveClicks, 0);
     assert.equal(stored.size, 0);
 
-    sdk.get_settings = () => ({ active: 'N' });
+    sdk.get_settings = () => ({ active: 'Y' });
     await settings.open();
     assert.equal(forms.length, 2, 'a confirmed installation must reopen without the form');
     assert.match(panels.at(-1).innerHTML, /Настраивать ничего не нужно/);
-    assert.deepEqual(requests, ['GET', 'POST', 'GET', 'POST', 'GET']);
+    assert.deepEqual(requests, ['GET', 'GET', 'POST', 'GET', 'GET', 'POST', 'GET']);
 });
 
 test('a lost token after confirmed activation shows a retry without presenting the form again', async () => {
@@ -141,6 +149,7 @@ test('a failed status check on an installed widget keeps the error instead of sh
     assert.match(settings.panels.at(-1).textContent, /Не удалось связаться с сервером/);
 
     error = null;
+    settings.sdk.get_settings = () => ({ active: 'Y' });
     await settings.open();
     assert.equal(settings.forms.length, 0);
     assert.match(settings.panels.at(-1).innerHTML, /Настраивать ничего не нужно/);

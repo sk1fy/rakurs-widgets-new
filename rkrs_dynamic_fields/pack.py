@@ -15,6 +15,7 @@ if url.scheme != "https" or not url.hostname or url.username or url.password or 
     raise SystemExit("PLATFORM_ACCESS_ORIGIN must be an HTTPS origin")
 
 with ZipFile(dist / "widget.zip", "w", ZIP_DEFLATED) as archive:
+    archive.write(root.parent / "shared/widget-activation.js", "lib/widget-activation.js")
     for p in sorted(widget.rglob("*")):
         if p.is_file() and not p.name.startswith("."):
             archive.write(p, p.relative_to(widget))

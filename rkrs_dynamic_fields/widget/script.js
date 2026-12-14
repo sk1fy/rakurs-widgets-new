@@ -100,6 +100,8 @@ define([
 
         var settingsAccessHost = null;
         var modal = null;
+        var settingsScope = null;
+        var stopWatchingSettings = null;
         var form = null;
         var accessShown = { status: 'checking', paidTo: '' };
         function accessState() { return accessShown; }
@@ -176,8 +178,7 @@ define([
                 return {
                     label: date ? 'Доступ закончился ' + date : 'Доступ закончился',
                     value: 'Динамические поля выключены',
-                    note: 'В карточках нет групп, подсветки, чек-листов и подсказок: поля показаны как в обычной amoCRM, маркеры видны в названиях. ' +
-                        'Продлите — всё включится само, разметка полей сохранена.',
+                    note: 'Разметка полей сохранена. Продлите доступ к виджету отдельно или в составе подписки «Все TOP-виджеты». Виджет включится автоматически.',
                     bad: true, pay: true, restore: false, contact: true
                 };
             }
@@ -196,7 +197,8 @@ define([
             var view = accessView();
             var $info = $('<div>').append($('<span>').text(view.label)).append($('<b>').text(view.value));
             if (view.note) $info.append($('<small>').text(view.note));
-            $host.empty().toggleClass('rkrs-df-sum-plan-bad', view.bad).append($info);
+            $host.empty().toggleClass('rkrs-df-sum-plan-bad', view.bad)
+                .toggleClass('rkrs-df-sum-expired', accessState().status === 'expired').append($info);
             var $btns = $('<div>').addClass('rkrs-df-sum-plan-btns');
             if (view.restore) {
                 $('<a>').addClass('rkrs-df-sum-restore')
@@ -211,7 +213,7 @@ define([
                         e.preventDefault();
                         var target = $host.closest('.rkrs-df-sum').find('.rkrs-df-sum-contact-block')[0];
                         if (!target) return;
-                        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
                         // Блок мигает цветом три раза, когда прокрутка доехала (Максим 12.11.2026).
                         var $target = $(target).removeClass('rkrs-df-sum-flash');
                         setTimeout(function () {
@@ -5499,7 +5501,10 @@ define([
         function closeSettings() {
             if (form) form.destroy();
             form = null;
-            if (modal) $(modal).removeClass('rkrs-fields-settings').find('.rkrs-df-settings-wrap, .rkrs-af-status').remove();
+            if (stopWatchingSettings) stopWatchingSettings();
+            stopWatchingSettings = null;
+            settingsScope = null;
+            if (modal) $(modal).find('.rkrs-df-settings-wrap, .rkrs-af-status').remove();
             settingsAccessHost = null;
             modal = null;
         }
@@ -5510,7 +5515,7 @@ define([
                 $modal.find('.rkrs-df-settings-wrap, .rkrs-af-status').remove();
                 settingsAccessHost = null;
                 if (accessShown.status === 'unactivated') {
-                    if (!form) form = activation.mount(self, target, access.refresh);
+                    if (!form) form = activation.mount(self, target, access.refresh, settingsScope);
                     return;
                 }
                 if (form) form.destroy();
@@ -5616,16 +5621,19 @@ define([
             settings: function (body) {
                 var target = body && (body.nodeType === 1 ? body : body[0]);
                 closeSettings();
-                if (!target || self.get_settings().active !== 'Y') return true;
-                includeCSS();
-                modal = target;
-                $(modal).addClass('rkrs-fields-settings');
-                renderSettings(target);
-                requestStart();
-                access.refresh();
+                if (!target) return true;
+                stopWatchingSettings = activation.watchSettings(self, target, function (scope) {
+                    includeCSS();
+                    modal = target;
+                    settingsScope = scope;
+                    renderSettings(target);
+                    if (self.get_settings().active === 'Y') requestStart();
+                    else access.start();
+                    access.refresh();
+                });
                 return true;
             },
-            onSave: function () { return !form || form.allowSave(); },
+            onSave: function () { return true; },
             loadElements: function () {
                 requestStart();
                 return Promise.resolve({});

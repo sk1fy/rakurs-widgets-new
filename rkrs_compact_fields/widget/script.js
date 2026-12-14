@@ -1,14 +1,11 @@
 define([
     'jquery',
-    './lib/app/api.js?v=6.2.6',
-    './lib/app/access.js?v=6.2.6',
-    './lib/app/pulse.js?v=6.2.6',
-    './lib/shared/rkrs_activation_form.js?v=6.2.6'
-], function ($, createApi, Access, Pulse, ActivationForm) {
-    var activationDrafts = new Map();
-    var activationRequests = new Map();
-    var confirmedActivations = new Set();
-
+    './lib/app/api.js?v=6.2.8',
+    './lib/app/access.js?v=6.2.8',
+    './lib/app/pulse.js?v=6.2.8',
+    './lib/shared/rkrs_activation_form.js?v=6.2.8',
+    './lib/widget-activation.js?v=6.2.8'
+], function ($, createApi, Access, Pulse, ActivationForm, WidgetActivation) {
     return function () {
         var self = this;
 
@@ -31,8 +28,8 @@ define([
         var access = null;
         var summaryWrap = null;  // открытое окно виджета — перерисовываем, когда пришёл ответ сервера
         var closeSettings = function () {};
-        var SAVE_BUTTON = '.js-widget-save:not(.js-widget-install):not(.js-widget-disable)';
-        var DISABLE_BUTTON = '.js-widget-disable';
+        var flow = WidgetActivation.create(self, 'rkrs_compact_fields', 'activation_changed',
+            contact => Access.activation(fetchWithTimeout, settingsSafe().oauth_client_uuid, contact, true));
 
         function version() {
             try { return typeof self.get_version === 'function' ? String(self.get_version() || '') : ''; } catch (e) { return ''; }
@@ -134,16 +131,9 @@ define([
             anchor.prepend(buildStrip());
         }
 
-        // Один шаг для карточки: доступ есть (или сбой связи у нас, или ещё проверяем) — расширяем названия полей;
-        // сервер сказал «не знаю» — виджет выключен, администратору полоса.
         function syncCard() {
-            if (accessStatus() === 'error') {
-                unmarkFields();
-                if (isAdmin()) syncStrip(); else removeStrip();
-            } else {
-                removeStrip();
-                markFields();
-            }
+            if (accessStatus() === 'active') markFields(); else unmarkFields();
+            if (accessStatus() === 'error' && isAdmin()) syncStrip(); else removeStrip();
         }
 
         function startCard() {
@@ -193,15 +183,6 @@ define([
             } catch (e) {}
         }
 
-        async function coreActivation(contact) {
-            var client = settingsSafe().oauth_client_uuid;
-            var key = activationKey();
-            var activated = await Access.activation(fetchWithTimeout, client, contact);
-            if (key && activated) confirmedActivations.add(key);
-            if (key && !activated && !contact) confirmedActivations.delete(key);
-            return activated;
-        }
-
         function accessStatus() {
             return access ? access.getStatus() : 'checking';
         }
@@ -222,18 +203,13 @@ define([
             if (summaryWrap && document.body.contains(summaryWrap)) summaryWrap.innerHTML = summaryHtml(version(), accessStatus());
         }
 
-        // Проверка связи — у всех пользователей с запуска (выключить виджет нужно и у менеджеров, полосу видят только админы).
-        // Ответ сервера помним в браузере: доступ есть — сутки без запросов, нет — переспрашиваем каждые 30 минут.
         function startAccess() {
             if (access) return access;
             access = Access.createAccess({
                 fetcher: fetchWithTimeout,
                 clientId: settingsSafe().oauth_client_uuid,
                 onChange: onAccessChange,
-                cache: {
-                    get: function () { try { return window.localStorage.getItem('rkrs_cmf_core_access_state'); } catch (e) { return null; } },
-                    set: function (v) { try { window.localStorage.setItem('rkrs_cmf_core_access_state', v); } catch (e) {} }
-                }
+                activated: () => flow.status()
             });
             window.addEventListener('focus', refreshAfterOAuth);
             access.start();
@@ -307,167 +283,6 @@ define([
                 '</section>';
         }
 
-        function activationKey() {
-            try {
-                var account = window.APP.constant('account');
-                var user = window.APP.constant('user');
-                if (account.id && user.id) return ['rkrs_cmf_activation', account.id, user.id].join('.');
-            } catch (_) {}
-            return null;
-        }
-
-        function writeActivationDraft(key, draft) {
-            if (draft) activationDrafts.set(key, draft); else activationDrafts.delete(key);
-            try {
-                if (draft) window.sessionStorage.setItem(key, JSON.stringify(draft));
-                else window.sessionStorage.removeItem(key);
-            } catch (_) {}
-        }
-
-        function readActivationDraft(key) {
-            if (!key) return null;
-            var draft = activationDrafts.get(key);
-            try { if (!draft) draft = JSON.parse(window.sessionStorage.getItem(key)); } catch (_) {}
-            if (!draft) return null;
-            if (draft.expiresAt > Date.now()) return draft;
-            writeActivationDraft(key, null);
-            return null;
-        }
-
-        function isSavedActivation(draft) {
-            var saved = settingsSafe();
-            return draft && saved.active === 'Y' && saved.activation_changed === draft.id;
-        }
-
-        function finishSavedActivation() {
-            var key = activationKey();
-            var draft = readActivationDraft(key);
-            if (!isSavedActivation(draft)) return Promise.resolve(false);
-
-            var pending = activationRequests.get(draft.id);
-            if (pending) return pending;
-            pending = coreActivation().then(async function (activated) {
-                if (!activated) await activateContact(key, draft);
-                else if (readActivationDraft(key)?.id === draft.id) writeActivationDraft(key, null);
-                return true;
-            }).finally(function () { activationRequests.delete(draft.id); });
-            activationRequests.set(draft.id, pending);
-            return pending;
-        }
-
-        async function activateContact(key, draft) {
-            try {
-                if (!await coreActivation(draft.contact)) {
-                    throw new Error('Сервер не подтвердил активацию. Попробуйте ещё раз.');
-                }
-                if (readActivationDraft(key)?.id === draft.id) writeActivationDraft(key, null);
-            } catch (error) {
-                if (readActivationDraft(key)?.id === draft.id) {
-                    writeActivationDraft(key, Object.assign({}, draft, { error: error.message }));
-                }
-                throw error;
-            }
-        }
-
-        async function saveAndActivate(scope, contact) {
-            var key = activationKey();
-            var draft = readActivationDraft(key);
-            if (isSavedActivation(draft) && draft.contact.name === contact.name && draft.contact.phone === contact.phone) {
-                await finishSavedActivation();
-                return;
-            }
-
-            if (key && settingsSafe().active === 'Y') {
-                draft = { id: window.crypto.randomUUID(), contact: contact, expiresAt: Date.now() + 600000 };
-                writeActivationDraft(key, draft);
-                await activateContact(key, draft);
-                return;
-            }
-
-            var marker = scope.querySelector('input[name="activation_changed"]');
-            if (!key || !marker) throw new Error('amoCRM ещё не подготовила сохранение');
-            draft = { id: window.crypto.randomUUID(), contact: contact, expiresAt: Date.now() + 600000 };
-            // amoCRM получает только идентификатор попытки. После сохранения Core получает контакт.
-            marker.value = draft.id;
-            marker.dispatchEvent(new Event('input', { bubbles: true }));
-            marker.dispatchEvent(new Event('change', { bubbles: true }));
-            var save = scope.querySelector(SAVE_BUTTON);
-            if (!save || save.disabled || save.getAttribute('aria-disabled') === 'true') {
-                throw new Error('Сохранение пока недоступно');
-            }
-            writeActivationDraft(key, draft);
-            save.click();
-
-            for (var i = 0; i < 20; i++) {
-                if (isSavedActivation(draft)) {
-                    await finishSavedActivation();
-                    return;
-                }
-                await new Promise(function (resolve) { window.setTimeout(resolve, 250); });
-            }
-            var message = 'amoCRM не подтвердила сохранение. Откройте настройки виджета и повторите активацию.';
-            if (readActivationDraft(key)?.id === draft.id) {
-                writeActivationDraft(key, Object.assign({}, draft, { error: message }));
-            }
-            throw new Error(message);
-        }
-
-        async function showActivation(wrap, scope) {
-            summaryWrap = null;
-            wrap.textContent = 'Проверяем активацию…';
-            function showSummary() {
-                if (!wrap.isConnected) return;
-                summaryWrap = wrap;
-                wrap.innerHTML = summaryHtml(version(), accessStatus());
-            }
-            function showForm() {
-                if (!wrap.isConnected) return;
-                var draft = readActivationDraft(activationKey());
-                ActivationForm.mount(wrap, function (contact) {
-                    return saveAndActivate(scope, contact);
-                }, function () {
-                    if (settingsSafe().active === 'Y') startAccess().refresh();
-                    showSummary();
-                }, draft ? Object.assign({}, draft.contact, { error: draft.error }) : settingsSafe());
-            }
-            try {
-                var activated = await finishSavedActivation().catch(function () { return false; }) || await coreActivation();
-                if (!wrap.isConnected) return;
-                if (activated) {
-                    var draftKey = activationKey();
-                    if (readActivationDraft(draftKey)) writeActivationDraft(draftKey, null);
-                    showSummary();
-                } else {
-                    showForm();
-                }
-            } catch (error) {
-                if (!wrap.isConnected) return;
-                // A recent confirmation selects the diagnostic only. The summary still requires a fresh Core response.
-                if (!confirmedActivations.has(activationKey()) &&
-                    settingsSafe().active !== 'Y' && !scope.querySelector(DISABLE_BUTTON) &&
-                    scope.querySelector(SAVE_BUTTON) &&
-                    (error?.code === 'activation_token_unavailable' || error?.code === 'activation_unavailable')) {
-                    showForm();
-                    return;
-                }
-                wrap.textContent = (error?.message || 'Не удалось проверить активацию.') + ' ';
-                var retry = document.createElement('button');
-                retry.type = 'button';
-                retry.className = 'button-input';
-                retry.textContent = 'Повторить';
-                retry.onclick = function () { void showActivation(wrap, scope); };
-                wrap.appendChild(retry);
-                if (isAdmin()) {
-                    var reconnect = document.createElement('a');
-                    reconnect.href = Access.REINSTALL_URL;
-                    reconnect.target = '_blank';
-                    reconnect.rel = 'noopener noreferrer';
-                    reconnect.textContent = 'Переавторизоваться';
-                    wrap.append(' ', reconnect);
-                }
-            }
-        }
-
         function start() {
             includeCSS();
             startAccess();
@@ -484,12 +299,12 @@ define([
                 if (settingsSafe().active !== 'Y') return true;
                 start();
                 startPulse();
-                void finishSavedActivation().catch(function () {});
+                flow.background();
                 return true;
             },
 
             onInstall: function () {
-                void finishSavedActivation().catch(function () {});
+                flow.background();
                 return true;
             },
 
@@ -501,37 +316,13 @@ define([
                 includeCSS();
                 var modal = modalBody && modalBody.jquery ? modalBody[0] : modalBody;
                 closeSettings();
-                if (!modal) return true;
-
                 summaryWrap = null;
-                var scope = modal.closest('.modal, .modal-window, .widget-settings') ||
-                    modal.closest('.widget_settings_block') || modal;
-                scope.classList.add('rkrs-cmf-market-settings');
-                var wrap = null;
-                var settingsObserver = new MutationObserver(mountWhenInstalled);
-
-                function mountWhenInstalled() {
-                    var active = settingsSafe().active === 'Y';
-                    // «Сохранить» появляется после установки, раньше чем active становится Y.
-                    if (wrap || (!active && !scope.querySelector(SAVE_BUTTON) && !scope.querySelector(DISABLE_BUTTON))) return;
-                    settingsObserver.disconnect();
-                    wrap = document.createElement('div');
-                    wrap.className = 'rkrs-cmf-settings';
-                    var fields = modal.querySelector('.widget_settings_block__fields, #widget_settings__fields_wrapper');
-                    if (fields) fields.before(wrap); else modal.appendChild(wrap);
-                    if (active) startAccess().refresh();
-                    void showActivation(wrap, scope);
-                }
-
-                closeSettings = function () {
-                    settingsObserver.disconnect();
-                    scope.classList.remove('rkrs-cmf-market-settings');
-                    if (wrap) wrap.remove();
-                    summaryWrap = null;
-                    closeSettings = function () {};
-                };
-                settingsObserver.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-                mountWhenInstalled();
+                if (!modal) return true;
+                closeSettings = WidgetActivation.freeSettings(self, modal, flow, ActivationForm, 'rkrs-cmf-settings', function (wrap) {
+                    if (settingsSafe().active === 'Y') startAccess().refresh();
+                    summaryWrap = wrap;
+                    wrap.innerHTML = summaryHtml(version(), accessStatus());
+                }, isAdmin() && Access.REINSTALL_URL);
                 return true;
             },
 

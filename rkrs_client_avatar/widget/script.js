@@ -1,12 +1,13 @@
 define([
-    './lib/app/api.js?v=2.0.3',
-    './lib/app/inbox.js?v=2.0.3',
-    './lib/app/access.js?v=2.0.3',
-    './lib/app/notice.js?v=2.0.3',
-    './lib/shared/rkrs_activation_form.js?v=2.0.3',
-    './lib/platform.js?v=2.0.3',
-    './lib/account-license.js?v=2.0.3'
-], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense) {
+    './lib/app/api.js?v=2.0.9',
+    './lib/app/inbox.js?v=2.0.9',
+    './lib/app/access.js?v=2.0.9',
+    './lib/app/notice.js?v=2.0.9',
+    './lib/shared/rkrs_activation_form.js?v=2.0.9',
+    './lib/platform.js?v=2.0.9',
+    './lib/account-license.js?v=2.0.9',
+    './lib/widget-activation.js?v=2.0.9'
+], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense, WidgetActivation) {
     return function () {
         var self = this;
 
@@ -16,7 +17,8 @@ define([
         var access = null;
         var notice = null;
         var summaryWrap = null;
-        var settingsWrap = null;
+        var closeSettings = function () {};
+        var flow = WidgetActivation.create(self, 'rkrs_client_avatar', 'config', contact => Platform.activation(self, contact, true));
 
         function version() {
             try { return typeof self.get_version === 'function' ? String(self.get_version() || '') : ''; } catch (e) { return ''; }
@@ -154,31 +156,10 @@ define([
         }
 
         function showSummary(wrap) {
-            if (!wrap.isConnected || settingsWrap !== wrap) return;
+            if (!wrap.isConnected) return;
             summaryWrap = wrap;
             onAccessChange();
             if (access) void access.refresh();
-        }
-
-        async function showActivation(wrap) {
-            wrap.textContent = 'Проверяем активацию…';
-            try {
-                const activated = await Platform.activation(self);
-                if (!wrap.isConnected || settingsWrap !== wrap) return;
-                if (activated) {
-                    showSummary(wrap);
-                } else {
-                    ActivationForm.mount(wrap, contact => Platform.activation(self, contact), () => showSummary(wrap));
-                }
-            } catch (error) {
-                if (!wrap.isConnected || settingsWrap !== wrap) return;
-                wrap.innerHTML = '<p role="status">Не удалось проверить активацию.</p>' +
-                    '<button type="button" class="button-input">Повторить</button>';
-                if ((error.status === 401 || error.status === 403) && isAdmin()) {
-                    wrap.insertAdjacentHTML('beforeend', '<p>' + link(Access.REINSTALL_URL, 'Восстановить виджет') + '</p>');
-                }
-                wrap.querySelector('button').onclick = () => void showActivation(wrap);
-            }
         }
 
         self.callbacks = {
@@ -189,11 +170,13 @@ define([
             },
 
             init: function () {
+                flow.background();
                 if (isInstalled()) void accountLicense.sync(self, Platform.coreOrigin);
                 return true;
             },
 
             onInstall: function () {
+                flow.background();
                 void accountLicense.sync(self, Platform.coreOrigin, true);
                 return true;
             },
@@ -205,25 +188,13 @@ define([
             settings: function (modalBody) {
                 includeCSS();
                 var modal = modalBody && modalBody.jquery ? modalBody[0] : modalBody;
-                if (!modal) return true;
-                var old = modal.querySelector('.rkrs-cav-settings');
-                if (old) old.remove();
+                closeSettings();
                 summaryWrap = null;
-                settingsWrap = null;
-
-                modal.querySelectorAll('.widget_settings_block__item_field').forEach(function (el) {
-                    el.style.display = 'none';
-                });
-                // Установкой и подтверждением условий управляет amoCRM.
-                if (!isInstalled()) return true;
-
-                var wrap = document.createElement('div');
-                wrap.className = 'rkrs-cav-settings';
-                var fields = modal.querySelector('.widget_settings_block__fields') || modal.querySelector('#widget_settings__fields_wrapper');
-                if (fields && fields.parentNode) fields.parentNode.insertBefore(wrap, fields);
-                else modal.appendChild(wrap);
-                settingsWrap = wrap;
-                void showActivation(wrap);
+                if (!modal) return true;
+                closeSettings = WidgetActivation.freeSettings(self, modal, flow, ActivationForm, 'rkrs-cav-settings', function (wrap) {
+                    if (isInstalled()) start();
+                    showSummary(wrap);
+                }, isAdmin() && Access.REINSTALL_URL);
                 return true;
             },
 
@@ -232,7 +203,7 @@ define([
             },
 
             destroy: function () {
-                settingsWrap = null;
+                closeSettings();
                 summaryWrap = null;
                 stop();
             }
