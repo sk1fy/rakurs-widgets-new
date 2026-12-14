@@ -705,6 +705,38 @@ html[data-color-scheme="dark"] .rkrs-df-settings-wrap, .dark-theme .rkrs-df-sett
 }
 .rkrs-df-sum a.rkrs-df-sum-restore:hover { background: var(--sum-blue-soft); text-decoration: none; }
 
+.rkrs-df-sum-expired {
+    --expiry-date: #875541; --expiry-action: #2563db; --expiry-hover: #1d50bb;
+    --expiry-border: #c7ced6; --expiry-soft: #eef1f5;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
+    padding-block: 18px; background: #f7f8fa;
+}
+.rkrs-df-sum-expired > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+.rkrs-df-sum-expired b { color: var(--sum-text); font-size: 17px; line-height: 1.35; }
+.rkrs-df-sum-expired span { color: var(--expiry-date); font-variant-numeric: tabular-nums; }
+.rkrs-df-sum-expired small { max-width: none; font-size: 14px; color: #525c69; }
+.rkrs-df-sum-expired .rkrs-df-sum-plan-btns { gap: 10px; }
+.rkrs-df-sum-expired a.rkrs-df-sum-restore,
+.rkrs-df-sum-expired a.rkrs-df-sum-pay {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 36px; padding: 7px 16px; border: 1px solid var(--expiry-action);
+    border-radius: 4px; text-align: center; line-height: 1.35;
+}
+.rkrs-df-sum-expired a.rkrs-df-sum-restore { color: var(--sum-text); border-color: var(--expiry-border); }
+.rkrs-df-sum-expired a.rkrs-df-sum-restore:hover { background: var(--expiry-soft); }
+.rkrs-df-sum-expired a.rkrs-df-sum-pay { background: var(--expiry-action); }
+.rkrs-df-sum-expired a.rkrs-df-sum-pay:hover { background: var(--expiry-hover); }
+html[data-color-scheme="dark"] .rkrs-df-sum-expired, .dark-theme .rkrs-df-sum-expired {
+    --expiry-date: #d8b49b;
+    --expiry-border: #536373; --expiry-soft: #303c49;
+    background: var(--sum-bg-2);
+}
+html[data-color-scheme="dark"] .rkrs-df-sum-expired small,
+.dark-theme .rkrs-df-sum-expired small { color: var(--sum-text-2); }
+@media (max-width: 410px) {
+    .rkrs-df-sum-expired .rkrs-df-sum-plan-btns a { flex: 1 1 100%; }
+}
+
 /* 1.0.117: пояснение в карточке, пока поля выключены (нет оплаты / нет доступа) — над полями сделки, в палитре amoCRM */
 .rkrs-df-off {
     margin: 0 0 10px; padding: 8px 12px; border: 1px solid #f3dcae; border-radius: 4px; background: #fff6e8;
@@ -1472,8 +1504,7 @@ html[data-color-scheme="dark"] .rkrs-df-settings-wrap, .dark-theme .rkrs-df-sett
 .rkrs-af__done{display:grid;gap:8px;justify-items:center;text-align:center;padding:36px 24px}
 .rkrs-af__tick{width:48px;height:48px;border-radius:50%;background:var(--af-ok-soft);color:var(--af-ok);display:grid;place-items:center;font-size:24px;font-weight:700}
 .dark-theme .rkrs-af{--af-text:#e5eaf3;--af-text-2:#aab3bd;--af-text-3:#7f8992;--af-bg:#1b2229;--af-bg-2:#222b33;--af-line:#2f3a44;--af-line-2:#44515c;--af-blue-soft:#1f3350;--af-link:#7fb0ff;--af-ok-soft:#173326}
-.rkrs-af-dialog .js-widget-save, .rkrs-af-dialog .widget_settings_block__item_field:has(input[name="system_contact"]) { display:none!important }
-
-.rkrs-fields-settings .widget_settings_block__descr,
-.rkrs-fields-settings .widget_settings_block__item_field:has(input[name="system_contact"]) { display:none!important }
+.rkrs-activated-settings .js-widget-save:not(.js-widget-install):not(.js-widget-disable),
+.rkrs-activated-settings .widget_settings_block__descr,
+.rkrs-activated-settings .widget_settings_block__item_field:has(input[name="system_contact"]) { display:none!important }
 .rkrs-af [role="status"]:empty { display:none }

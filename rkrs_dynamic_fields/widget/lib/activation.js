@@ -1,58 +1,16 @@
-define(['./phone.js', './platform.js'], function (phones, platform) {
+define(['./phone.js', './platform.js', './widget-activation.js'], function (phones, platform, activation) {
     'use strict';
-    const syncing = new Map();
-
-    function context(widget) {
-        const settings = widget.get_settings();
-        const user = window.APP.constant('user');
-        const account = window.APP.constant('account');
-        if (!user || !account || !user.id || !account.id) return null;
-        return {
-            settings,
-            key: ['rkrs_advanced_fields', account.id, settings.oauth_client_uuid || settings.widget_code, user.id].join('.')
-        };
+    const flows = new WeakMap();
+    function flow(widget) {
+        if (!flows.has(widget)) {
+            flows.set(widget, activation.create(widget, 'rkrs_dynamic_fields', 'system_contact', contact =>
+                platform.core(widget, '/api/v1/widget/activation', contact ? 'POST' : 'GET',
+                    contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode })));
+        }
+        return flows.get(widget);
     }
 
-    async function request(widget, method, contact) {
-        const result = await platform.core(widget, '/api/v1/widget/activation', method,
-            contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' });
-        if (typeof result?.activated !== 'boolean' || (method === 'POST' && !result.activated)) {
-            throw new Error('Core не подтвердил состояние активации');
-        }
-        return result;
-    }
-
-    // The SDK may destroy the dialog during Save. Resume only for this tab,
-    // installer and the exact settings that amoCRM reports as saved.
-    function sync(widget) {
-        const ctx = context(widget);
-        if (!ctx || ctx.settings.active !== 'Y') return Promise.resolve(false);
-        const saved = ctx.settings.system_contact;
-        if (!saved || sessionStorage.getItem(ctx.key) !== saved) return Promise.resolve(false);
-        let contact;
-        try { contact = JSON.parse(saved); } catch (_) {}
-        if (!contact || typeof contact.name !== 'string' || !contact.name.trim()) {
-            sessionStorage.removeItem(ctx.key);
-            return Promise.resolve(false);
-        }
-        if (!syncing.has(ctx.key)) {
-            const task = request(widget, 'GET').then(result =>
-                result.activated ? result : request(widget, 'POST', contact)
-            ).then(result => {
-                if (!result.activated) return false;
-                if (sessionStorage.getItem(ctx.key) === saved) sessionStorage.removeItem(ctx.key);
-                return true;
-            }).finally(() => syncing.delete(ctx.key));
-            syncing.set(ctx.key, task);
-        }
-        return syncing.get(ctx.key);
-    }
-
-    function mount(widget, target, onSaved) {
-        // amoCRM owns the consent and Install controls until the widget is active.
-        if (!target || widget.get_settings().active !== 'Y') return null;
-        const scope = target.closest('.modal, .modal-window, .widget-settings') || target.closest('.widget_settings_block') || target;
-        scope.classList.add('rkrs-af-dialog');
+    function mount(widget, target, onSaved, scope) {
         const root = document.createElement('section');
         root.className = 'rkrs-af rkrs-af--single rkrs-af--card';
         root.innerHTML = `
@@ -74,7 +32,9 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
         const name = get('[data-rkrs=name]');
         const phone = get('[type=tel]'), select = get('select');
         const submit = get('.rkrs-af__btn'), status = get('[role=status]');
-        const ctx = context(widget);
+        const controller = flow(widget);
+        const activate = controller.bind(root, scope, onSaved);
+        if (!activate) return { destroy() { controller.dispose(root); root.remove(); } };
         let saving = false;
         for (const country of phones.countries) select.add(new Option(country.name + ' +' + country.code));
         let country = phones.ru;
@@ -98,30 +58,23 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
             }
         };
         phone.oninput = () => format(phones.parse(phone.value, country));
-        submit.onclick = () => {
+        submit.onclick = async event => {
+            event.preventDefault();
+            event.stopPropagation();
             if (saving || !valid()) return;
-            const save = scope.querySelector('.js-widget-save');
-            const field = scope.querySelector('input[name="system_contact"]');
-            if (!ctx || !save || !field) {
-                status.textContent = 'Форма сохранения amoCRM недоступна. Откройте настройки виджета заново.';
-                return;
-            }
-            const value = JSON.stringify({ name: name.value.trim(), phone: '+' + country.code + digits() });
-            field.value = value;
-            for (const type of ['input','change']) field.dispatchEvent(new Event(type, { bubbles: true }));
-            if (save.disabled) { status.textContent = 'Сохранение ещё недоступно в amoCRM.'; return; }
-            sessionStorage.setItem(ctx.key, value);
             saving = true;
             refresh();
-            status.textContent = 'Сохраняем подключение в amoCRM…';
-            // A rejected native save can leave the modal open. Allow another attempt.
-            timer = setTimeout(() => {
+            status.textContent = 'Проверяем активацию…';
+            try {
+                if (!await activate({ name: name.value.trim(), phone: '+' + country.code + digits() })) return;
+                status.textContent = 'Активация подтверждена. Проверяем срок доступа…';
+                onSaved();
+            } catch (error) {
+                status.textContent = error.message || 'Не удалось активировать доступ. Повторите попытку.';
+            } finally {
                 saving = false;
                 refresh();
-                status.textContent = 'Проверяем сохранение. Если форма останется открытой, повторите активацию.';
-                onSaved();
-            }, 1800);
-            save.click();
+            }
         };
         root.onkeydown = event => {
             if (event.key === 'Enter' && event.target.matches('input')) {
@@ -129,23 +82,14 @@ define(['./phone.js', './platform.js'], function (phones, platform) {
                 if (!submit.disabled) submit.click();
             }
         };
-        let timer;
-        if (ctx && ctx.settings.system_contact) {
-            try {
-                const saved = JSON.parse(ctx.settings.system_contact);
-                name.value = saved.name || '';
-                phone.value = saved.phone || '';
-            } catch (_) { /* Settings from an earlier package can be empty. */ }
-        }
+        const saved = controller.initial();
+        name.value = saved.name || '';
+        phone.value = saved.phone || '';
+        status.textContent = saved.error || '';
         format(phones.parse(phone.value, country));
         return {
-            allowSave: () => saving || !root.isConnected || !root.contains(submit),
-            destroy() { clearTimeout(timer); root.remove(); scope.classList.remove('rkrs-af-dialog'); }
+            destroy() { controller.dispose(root); root.remove(); }
         };
     }
-    async function activated(widget) {
-        return await sync(widget) || (await request(widget, 'GET')).activated === true;
-    }
-
-    return { mount, activated };
+    return { watchSettings: activation.watchSettings, mount, activated: widget => flow(widget).status() };
 });

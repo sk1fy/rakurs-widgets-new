@@ -137,7 +137,7 @@ define([], function () {
         this.cur = this.phone.countries[parseInt(e.target.value, 10)] || this.cur;
         this.render(this.phone.status(this.cur, this.digits()), true);
       });
-      this.q("submit").addEventListener("click", () => void this.submit());
+      this.q("submit").addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); void this.submit(); });
       root.querySelector(".rkrs-af__main").addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !event.isComposing && event.target.matches("input")) {
           event.preventDefault();
@@ -221,7 +221,7 @@ define([], function () {
       this.q("error").hidden = true;
       this.setBusy(true);
       try {
-        await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat });
+        if (!await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat })) return;
       } catch (error) {
         this.showError(error?.message || "Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
         return;

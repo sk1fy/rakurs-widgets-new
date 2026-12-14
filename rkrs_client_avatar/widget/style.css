@@ -126,3 +126,10 @@ html[data-color-scheme="dark"] .rkrs-cav-notice a, .dark-theme .rkrs-cav-notice 
 @media (max-width: 560px) {
     .rkrs-cav-block, .rkrs-cav-legal { padding-inline: 14px; }
 }
+
+/* Only the installed widget's settings. Keep installation and disconnect native. */
+.rkrs-activated-settings .js-widget-save:not(.js-widget-install):not(.js-widget-disable),
+.rkrs-activated-settings .widget_settings_block__descr,
+.rkrs-activated-settings .widget_settings_block__item_field:has(input[name="phone"], input[name="name"], input[name="countryName"], input[name="config"]) {
+    display: none !important;
+}

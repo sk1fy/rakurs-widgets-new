@@ -48,8 +48,8 @@
         return 'offline';
     }
 
-    async function activation(fetcher, clientId, contact) {
-        var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1' };
+    async function activation(fetcher, clientId, contact, details) {
+        var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode };
         var response;
         try {
             response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input);
@@ -65,16 +65,17 @@
         if (!response.ok) {
             var problem = result?.error;
             var message = 'Сервер временно не смог проверить активацию. Попробуйте ещё раз.';
+            if (problem?.code === 'activation_changed') message = 'Установка изменилась. Откройте настройки заново.';
             if (problem?.code === 'invalid_activation_contact') message = 'Проверьте имя и номер телефона.';
             if (problem?.code === 'activation_profile_unavailable') message = 'Не удалось получить профиль пользователя из amoCRM. Попробуйте ещё раз.';
             if (response.status === 401 || response.status === 403 || problem?.code === 'activation_unavailable') {
                 message = 'Сервер не подтвердил доступ к установке. Попросите администратора проверить подключение виджета.';
             }
             if (CLIENT_ID.test(problem?.request_id || '')) message += ' Код запроса: ' + problem.request_id;
-            throw Object.assign(new Error(message), { code: problem?.code });
+            throw Object.assign(new Error(message), { code: problem?.code, status: response.status });
         }
         if (typeof result?.activated !== 'boolean') throw new Error('Сервер не подтвердил состояние активации. Попробуйте ещё раз.');
-        return result.activated;
+        return details ? result : result.activated;
     }
 
     function createAccess(options) {
@@ -84,7 +85,7 @@
         var onChange = options.onChange || function () {};
         var now = options.now || function () { return Date.now(); };
         var cache = options.cache || { get: function () { return null; }, set: function () {} };
-        var running = false, pending = false, timer = null, generation = 0;
+        var running = false, pending = false, again = false, timer = null, generation = 0;
 
         // Прошлый ответ сервера из браузера: «active» живёт сутки, «error» — до следующей проверки
         // (виджет сразу стартует выключенным, без мигания полей).
@@ -110,7 +111,7 @@
         }
 
         function delay() {
-            if (status === 'offline') return OFFLINE_MS;
+            if (status === 'offline' || status === 'inactive') return OFFLINE_MS;
             return status === 'active' ? ACTIVE_MS : CHECK_MS;
         }
 
@@ -124,6 +125,10 @@
             pending = true;
             var current = generation;
             checkConnection(fetcher, options.clientId)
+                .then(async function (next) {
+                    if (next !== 'active' || !options.activated) return next;
+                    return await options.activated() ? 'active' : 'inactive';
+                })
                 .catch(function () { return 'offline'; })
                 .then(function (next) {
                     if (!running || current !== generation) return;
@@ -134,7 +139,8 @@
                 .then(function () {
                     if (current !== generation) return;
                     pending = false;
-                    if (running) schedule();
+                    if (running) schedule(again ? 0 : undefined);
+                    again = false;
                 });
         }
 
@@ -148,7 +154,7 @@
                 if (c && c.status === 'active') schedule(Math.max(0, ACTIVE_MS - (now() - c.at)));
                 else check();
             },
-            refresh: function () { running = true; check(); },
+            refresh: function () { running = true; if (pending) again = true; else check(); },
             stop: function () {
                 running = false;
                 generation += 1;

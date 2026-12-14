@@ -10,9 +10,11 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
     const calls = [];
     const session = new Map();
     const widget = { get_settings: () => ({
-        oauth_client_uuid: integration, active: 'Y', system_contact: pendingPhone && JSON.stringify({ name: 'Анна', phone: pendingPhone })
+        oauth_client_uuid: integration, active: 'Y', system_contact: pendingPhone && 'test-marker'
     }) };
-    if (pendingPhone) session.set('rkrs_advanced_fields.42.' + integration + '.12', widget.get_settings().system_contact);
+    if (pendingPhone) session.set('rkrs.activation.rkrs_dynamic_fields.42.' + integration + '.12', JSON.stringify({
+        id: 'test-marker', expires: Date.now() + 10000, afterSave: true, contact: { name: 'Анна', phone: pendingPhone }
+    }));
     const env = {
         AbortSignal, clearTimeout, setTimeout,
         window: { APP: { constant: key => ({ id: key === 'user' ? 12 : 42 }) } },
@@ -24,7 +26,7 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
             }
             if (url === 'https://core.rkrs.ru/api/v1/widget/activation') {
                 if (options.method === 'POST') activated = true;
-                return Response.json(activationResponse || { activated });
+                return Response.json(activationResponse || { activated, episode:'one' });
             }
             if (url === 'https://core.rkrs.ru/api/v1/widget/platform-access-proof') return Response.json({ proof: 'test-proof' });
             if (url === 'https://platform.test/v1/access/42/rkrs_dynamic_fields') {
@@ -33,6 +35,7 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
             throw new Error('Unexpected request ' + url);
         }
     };
+    env.window.sessionStorage = env.sessionStorage;
     function moduleAt(file, ...dependencies) {
         let result;
         vm.runInNewContext(readFileSync(path.join(__dirname, '../widget/lib', file), 'utf8'), {
@@ -41,7 +44,7 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
         return result;
     }
     const platform = moduleAt('platform.js', { origin: 'https://platform.test' });
-    const activation = moduleAt('activation.js', {}, platform);
+    const activation = moduleAt('activation.js', {}, platform, moduleAt('../../../shared/widget-activation.js'));
     const createAccess = moduleAt('app/access.js', activation, platform);
     return {
         calls, session,
@@ -58,20 +61,25 @@ test('registered installation waits for phone before requesting paid access', as
     assert.equal(f.calls.length, 2);
 });
 
-test('confirmed native save activates once, then uses a fresh JWT for proof and the proof for product access', async () => {
-    const f = fixture({ pendingPhone: '+79990000000', access: { active: true, valid_until: '2027-02-01T00:00:00Z' } });
+test('an old contact draft cannot activate another installation, even with the same marker', async () => {
+    const f = fixture({ pendingPhone: '+79990000000' });
+    assert.equal((await f.check()).status, 'unactivated');
+    assert.equal(f.session.size, 0);
+    assert.equal(f.calls.length, 2);
+});
+
+test('confirmed contact uses a fresh JWT for proof and the proof for product access', async () => {
+    const f = fixture({ activated:true, access: { active: true, valid_until: '2027-02-01T00:00:00Z' } });
     const result = await f.check();
     assert.equal(result.status, 'active');
     assert.equal(result.paidTo, '2027-02-01T00:00:00Z');
     assert.equal(result.activated, true);
     const requests = f.calls.filter(call => call.url.startsWith('https://core.rkrs.ru'));
-    assert.equal(requests.length, 3);
-    assert.equal(new Set(requests.map(call => call.options.headers['X-Auth-Token'])).size, 3);
-    assert.deepEqual(JSON.parse(requests[1].options.body), { name: 'Анна', phone: '+79990000000', consent_version: 'contact-v1' });
+    assert.equal(requests.length, 2);
+    assert.equal(new Set(requests.map(call => call.options.headers['X-Auth-Token'])).size, 2);
     assert.equal(f.calls.at(-1).options.headers.Authorization, 'Bearer test-proof');
-    assert.equal(f.session.size, 0);
     await f.check();
-    assert.equal(f.calls.filter(call => call.url.endsWith('/activation') && call.options.method === 'POST').length, 1);
+    assert.equal(f.calls.filter(call => call.url.endsWith('/activation') && call.options.method === 'POST').length, 0);
 });
 
 test('expired entitlement and unavailable license both leave paid features closed', async () => {
@@ -86,4 +94,40 @@ test('invalid activation status stays an error without inviting a second activat
     const f = fixture({ activationResponse: { activated: 'false' } });
     assert.equal((await f.check()).status, 'error');
     assert.equal(f.calls.length, 2);
+});
+
+test('installation controls stay native until amoCRM offers to save the contact, even before active=Y', () => {
+    let mutation;
+    let activation;
+    class Observer {
+        constructor(callback) { mutation = callback; }
+        observe() {}
+        disconnect() { mutation = null; }
+    }
+    vm.runInNewContext(readFileSync(path.join(__dirname, '../../shared/widget-activation.js'), 'utf8'), {
+        MutationObserver: Observer, getComputedStyle: node => node.style,
+        define: (_, factory) => { activation = factory({}, {}); }
+    });
+    let installing = true;
+    const classes = new Set();
+    const scope = {
+        classList: { add: name => classes.add(name), remove: name => classes.delete(name) },
+        querySelector: selector => selector === 'input[name="system_contact"]',
+        querySelectorAll(selector) {
+            if (selector === '.js-widget-install') return [{ style: { display: installing ? 'block' : 'none' } }];
+            return [{ style: { display: selector.startsWith('.js-widget-save') ? 'block' : 'none' } }];
+        }
+    };
+    let mounts = 0;
+    const stop = activation.watchSettings({ get_settings: () => ({ active: 'N' }) },
+        { closest: () => scope }, host => { assert.equal(host, scope); mounts++; });
+    assert.equal(mounts, 0);
+    assert.equal(classes.size, 0);
+    installing = false;
+    mutation();
+    assert.equal(mounts, 1);
+    assert.equal(mutation, null);
+    assert.ok(classes.has('rkrs-activated-settings'));
+    stop();
+    assert.equal(classes.size, 0);
 });

@@ -5,17 +5,22 @@ define(['./deployment.js'], function (deployment) {
         const response = await fetch(url, {
             credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000), ...options
         });
-        if (!response.ok) throw Error('HTTP ' + response.status);
+        if (!response.ok) throw Object.assign(Error('Не удалось проверить подключение. Повторите попытку.'), { status: response.status });
         return response.json();
+    }
+
+    function tokenError(error) {
+        if ([401, 403, 404].includes(error.status)) error.code = 'activation_token_unavailable';
+        throw error;
     }
 
     async function core(widget, path, method, body) {
         const uuid = widget.get_settings().oauth_client_uuid;
-        if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(uuid)) throw Error('Нет подключения amoCRM');
+        if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(uuid)) throw Object.assign(Error('Нет подключения amoCRM'), { code: 'activation_token_unavailable' });
         const { token } = await json('/ajax/v2/integrations/' + uuid + '/disposable_token', {
             credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
-        });
-        if (typeof token !== 'string' || !token) throw Error('Нет подтверждения amoCRM');
+        }).catch(tokenError);
+        if (typeof token !== 'string' || !token) throw Object.assign(Error('Нет подтверждения amoCRM'), { code: 'activation_token_unavailable' });
         const headers = { 'X-Auth-Token': token, Accept: 'application/json' };
         if (body) headers['Content-Type'] = 'application/json';
         return json('https://core.rkrs.ru' + path, { method, headers, body: JSON.stringify(body) });

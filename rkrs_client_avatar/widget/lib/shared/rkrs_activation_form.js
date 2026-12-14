@@ -101,7 +101,7 @@ define([], function () {
   function formHtml() {
     return (
       '<div class="rkrs-af rkrs-af--single">' +
-      '<form class="rkrs-af__main" novalidate>' +
+      '<div class="rkrs-af__main">' +
       '<h2 class="rkrs-af__title">Активация виджета</h2>' +
       '<label class="rkrs-af__field"><span>Имя</span><input type="text" autocomplete="given-name" class="rkrs-af__input" data-rkrs="name" maxlength="512" required></label>' +
       '<div class="rkrs-af__field"><span>Телефон</span>' +
@@ -112,15 +112,15 @@ define([], function () {
       '<span class="rkrs-af__hint" data-rkrs="hint" aria-live="polite">Укажите действующий номер, по которому мы сможем помочь с виджетом.</span>' +
       "</div>" +
       '<div class="rkrs-af__error" data-rkrs="error" role="status" hidden></div>' +
-      '<button type="submit" class="rkrs-af__btn" data-rkrs="submit"><span data-rkrs="submit-text">Активировать доступ</span>' +
+      '<button type="button" class="rkrs-af__btn" data-rkrs="submit"><span data-rkrs="submit-text">Активировать доступ</span>' +
       '<span data-rkrs="submit-wait" hidden>Подождите, идёт активация…</span></button>' +
       '<p class="rkrs-af__foot">Нажимая кнопку, вы разрешаете связаться с вами по указанному номеру по вопросам работы виджета.</p>' +
-      "</form></div>"
+      "</div></div>"
     );
   }
 
   class ActivationForm {
-    constructor(root, activate, onSuccess) {
+    constructor(root, activate, onSuccess, saved) {
       this.q = (key) => root.querySelector('[data-rkrs="' + key + '"]');
       this.activate = activate;
       this.onSuccess = onSuccess;
@@ -137,12 +137,17 @@ define([], function () {
         this.cur = this.phone.countries[parseInt(e.target.value, 10)] || this.cur;
         this.render(this.phone.status(this.cur, this.digits()), true);
       });
-      root.querySelector("form").addEventListener("submit", (event) => {
-        event.preventDefault();
-        void this.submit();
+      this.q("submit").addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); void this.submit(); });
+      root.querySelector(".rkrs-af__main").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.isComposing && event.target.matches("input")) {
+          event.preventDefault();
+          void this.submit();
+        }
       });
       this.busy = false;
-      this.render(this.phone.status(this.cur, ""), false);
+      this.q("name").value = saved.name || "";
+      this.render(this.phone.parse(saved.phone || "", this.cur), true);
+      if (saved.error) this.showError(saved.error);
     }
 
     digits() {
@@ -216,9 +221,9 @@ define([], function () {
       this.q("error").hidden = true;
       this.setBusy(true);
       try {
-        await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat });
-      } catch (_) {
-        this.showError("Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
+        if (!await this.activate({ name: this.q("name").value.trim(), phone: "+" + number.country.code + number.nat })) return;
+      } catch (error) {
+        this.showError(error?.message || "Не удалось активировать доступ. Попробуйте ещё раз или напишите нам.");
         return;
       }
       this.onSuccess();
@@ -254,12 +259,12 @@ define([], function () {
     ".rkrs-af__foot{margin:0;font-size:13px;color:var(--af-text-2);line-height:1.45}.rkrs-af__foot a,.rkrs-af__link-strong{color:var(--af-link)}" +
     "[data-color-scheme=dark] .rkrs-af{--af-text:#e5eaf3;--af-text-2:#aab3bd;--af-text-3:#7f8992;--af-bg:#1b2229;--af-bg-2:#222b33;--af-line:#2f3a44;--af-line-2:#44515c;--af-blue-soft:#1f3350;--af-link:#7fb0ff;--af-ok-soft:#173326}";
 
-  function mount(host, activate, onSuccess) {
+  function mount(host, activate, onSuccess, saved) {
     host.innerHTML = formHtml();
     const style = document.createElement("style");
     style.textContent = FORM_CSS;
     host.append(style);
-    new ActivationForm(host, activate, onSuccess);
+    new ActivationForm(host, activate, onSuccess, saved || {});
   }
 
   return { mount };
