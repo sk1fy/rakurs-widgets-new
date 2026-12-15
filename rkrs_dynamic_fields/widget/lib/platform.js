@@ -5,6 +5,9 @@ define(['./deployment.js'], function (deployment) {
         const response = await fetch(url, {
             credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000), ...options
         });
+        if (response.status === 422 && url.endsWith('/widget/activation')) {
+            throw Error('Не удалось применить промокод. Проверьте код или очистите поле и повторите активацию.');
+        }
         if (!response.ok) throw Object.assign(Error('Не удалось проверить подключение. Повторите попытку.'), { status: response.status });
         return response.json();
     }

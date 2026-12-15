@@ -1508,3 +1508,15 @@ html[data-color-scheme="dark"] .rkrs-df-sum-expired small,
 .rkrs-activated-settings .widget_settings_block__descr,
 .rkrs-activated-settings .widget_settings_block__item_field:has(input[name="system_contact"]) { display:none!important }
 .rkrs-af [role="status"]:empty { display:none }
+
+.rkrs-af .rkrs-af__promo-toggle {
+    justify-self: start;
+    width: fit-content;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px dashed currentColor;
+    background: none;
+    color: #0057a9;
+    font: inherit;
+    cursor: pointer;
+}
