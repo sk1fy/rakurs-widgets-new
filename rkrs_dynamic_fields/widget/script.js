@@ -171,7 +171,7 @@ define([
         function accessView() {
             var result = accessState();
             var date = formatPaidTo(result.paidTo);
-            // «Продлён до» вместо «Оплачено до» (Максим 12.11.2026). Закончился срок — только «Продлить» и «Связаться с нами»;
+            // «Продлён до» вместо «Оплачено до» (Максим 12.11.2026). Закончился срок — только «Связаться с нами»;
             // «Восстановить виджет» — только когда слетел доступ (сценарий «нет доступа»).
             if (result.status === 'active') return { label: 'Доступ активирован', value: date ? 'Продлён до ' + date : 'Активен', note: '', bad: false, pay: true, restore: false, contact: false };
             if (result.status === 'expired') {
@@ -179,7 +179,7 @@ define([
                     label: date ? 'Доступ закончился ' + date : 'Доступ закончился',
                     value: 'Динамические поля выключены',
                     note: 'Разметка полей сохранена. Продлите доступ к виджету отдельно или в составе подписки «Все TOP-виджеты». Виджет включится автоматически.',
-                    bad: true, pay: true, restore: false, contact: true
+                    bad: true, pay: false, restore: false, contact: true
                 };
             }
             if (result.status === 'error') {
