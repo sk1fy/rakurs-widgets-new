@@ -122,6 +122,8 @@ const jq = fs.readFileSync(process.argv[2], 'utf8');
                                 calls.push(opts.method);
                                 if (test === 'denied') return new Response(null, { status: 401 });
                                 if (opts.method === 'POST') {
+                                    if (JSON.parse(opts.body).promo_code !== (test === 'installed' && code === 'rkrs_dynamic_fields' ? 'DEMO-10' : undefined))
+                                        throw Error('unexpected promo');
                                     if (JSON.parse(opts.body).episode !== 'scope')
                                         throw Error('scope missing');
                                     if (test === 'error') return new Response(null, { status: 503 });
@@ -189,6 +191,16 @@ const jq = fs.readFileSync(process.argv[2], 'utf8');
                     await page.evaluate(() => document.querySelector('#save').click());
                     assert(!(await page.evaluate(() => window.calls.includes('SAVE'))));
                     await page.fill('[data-rkrs=name]', 'Тест', { timeout: 1800 });
+                    if (code === 'rkrs_dynamic_fields') {
+                        assert(await page.isHidden('[data-rkrs=promo]'));
+                        if (test === 'installed') {
+                            await page.click('[data-rkrs=promo-toggle]');
+                            assert(await page.locator('[data-rkrs=promo]').evaluate(el => document.activeElement === el));
+                            await page.fill('[data-rkrs=promo]', 'demo-10');
+                        }
+                    } else {
+                        assert.equal(await page.locator('[data-rkrs^=promo]').count(), 0);
+                    }
                     await page.fill('input[type=tel]', '+79991112233');
                     await page.click('.rkrs-af__btn', { timeout: 1800 });
                     if (test === 'installed') {

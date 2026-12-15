@@ -5,7 +5,7 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
         if (!flows.has(widget)) {
             flows.set(widget, activation.create(widget, 'rkrs_dynamic_fields', 'system_contact', contact =>
                 platform.core(widget, '/api/v1/widget/activation', contact ? 'POST' : 'GET',
-                    contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode })));
+                    contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode, promo_code: contact.promo_code })));
         }
         return flows.get(widget);
     }
@@ -23,6 +23,11 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
                     <input type="tel" required autocomplete="tel" aria-label="Телефон" placeholder="(000) 000-00-00"></span>
                     <span class="rkrs-af__hint">Укажите действующий номер: по нему мы сможем помочь с виджетом.</span>
                 </label>
+                <button class="rkrs-af__promo-toggle" type="button" data-rkrs="promo-toggle">У меня есть промокод</button>
+                <label class="rkrs-af__field" data-rkrs="promo-field" hidden><span>Промокод</span>
+                    <input class="rkrs-af__input" type="text" data-rkrs="promo" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                    <span class="rkrs-af__hint">Если это первый виджет Ракурса в аккаунте, по промокоду партнёр получит ваше имя и телефон.</span>
+                </label>
                 <button class="rkrs-af__btn" type="button" disabled>Активировать доступ</button>
                 <p class="rkrs-af__foot">Нажимая кнопку, вы разрешаете связаться с вами по указанному номеру по вопросам работы виджета.</p>
                 <p role="status" aria-live="polite"></p>
@@ -35,6 +40,16 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
         const controller = flow(widget);
         const activate = controller.bind(root, scope, onSaved);
         if (!activate) return { destroy() { controller.dispose(root); root.remove(); } };
+        const promo = get('[data-rkrs=promo]');
+        const toggle = get('[data-rkrs=promo-toggle]');
+        function revealPromo() {
+            toggle.hidden = true;
+            get('[data-rkrs=promo-field]').hidden = false;
+        }
+        toggle.onclick = () => {
+            revealPromo();
+            promo.focus();
+        };
         let saving = false;
         for (const country of phones.countries) select.add(new Option(country.name + ' +' + country.code));
         let country = phones.ru;
@@ -66,7 +81,13 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
             refresh();
             status.textContent = 'Проверяем активацию…';
             try {
-                if (!await activate({ name: name.value.trim(), phone: '+' + country.code + digits() })) return;
+                const code = promo.value.trim();
+                if (code && !/^[A-Za-z0-9-]{3,20}$/.test(code)) {
+                    promo.focus();
+                    throw Error('Промокод должен содержать от 3 до 20 латинских букв, цифр или дефисов.');
+                }
+                if (!await activate({ name: name.value.trim(), phone: '+' + country.code + digits(),
+                    promo_code: code ? code.toUpperCase() : undefined })) return;
                 status.textContent = 'Активация подтверждена. Проверяем срок доступа…';
                 onSaved();
             } catch (error) {
@@ -83,6 +104,10 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
             }
         };
         const saved = controller.initial();
+        if (saved.promo_code) {
+            revealPromo();
+            promo.value = saved.promo_code;
+        }
         name.value = saved.name || '';
         phone.value = saved.phone || '';
         status.textContent = saved.error || '';
