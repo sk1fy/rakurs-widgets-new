@@ -12,7 +12,11 @@ define([
     return function () {
         var self = this;
 
-        self.widget_data = self.get_settings();
+        function settingsSafe() {
+            try { return self.get_settings() || {}; } catch (_) { return {}; }
+        }
+
+        self.widget_data = settingsSafe();
         self.accountId = window.APP.constant('account').id;
 
         var NS = '.rkrs_dynamic_fields';
@@ -101,6 +105,8 @@ define([
         var settingsAccessHost = null;
         var modal = null;
         var settingsScope = null;
+        var settingsTarget = null;
+        var installing = false;
         var stopWatchingSettings = null;
         var form = null;
         var accessShown = { status: 'checking', paidTo: '' };
@@ -127,7 +133,7 @@ define([
         }
 
         function requestStart() {
-            if (self.get_settings().active !== 'Y') return;
+            if (settingsSafe().active !== 'Y') return;
             access.start();
             $(window).off('focus.rkrs_af_access').on('focus.rkrs_af_access', function () {
                 access.refresh();
@@ -186,8 +192,8 @@ define([
                 return {
                     label: 'Не удалось проверить доступ',
                     value: 'Динамические поля выключены',
-                    note: 'Проверим ещё раз через минуту. Если вы отключали интеграцию, подключите её заново.',
-                    bad: true, pay: false, restore: true, contact: false
+                    note: 'Не удалось получить данные о доступе.',
+                    bad: true, pay: false, restore: result.error?.code === 'oauth_revoked' && isAccountAdmin(), contact: false
                 };
             }
             return { label: 'Продлён до', value: 'проверяем…', note: '', bad: false, pay: false, restore: false, contact: false };
@@ -254,7 +260,7 @@ define([
                     : { text: 'Динамические поля выключены: закончился срок доступа. Сообщите администратору amoCRM.' };
             }
             if (status === 'error') {
-                return admin
+                return admin && accessState().error?.code === 'oauth_revoked'
                     ? { text: 'Не удалось проверить доступ к Динамическим полям. Если интеграция отключена, подключите её заново.', href: CONTACTS.reinstall, link: 'Подключить' }
                     : { text: 'Не удалось проверить доступ к Динамическим полям. Проверим ещё раз через минуту.' };
             }
@@ -5499,6 +5505,8 @@ define([
         self.removeWidgetMarkers = removeWidgetMarkers;
 
         function closeSettings() {
+            if (modal) access.close(settingsSafe().active === 'Y');
+            settingsTarget = null;
             if (form) form.destroy();
             form = null;
             if (stopWatchingSettings) stopWatchingSettings();
@@ -5509,29 +5517,34 @@ define([
             modal = null;
         }
 
-        function renderSettings(target) {
+        function openSettings() {
+            if (!modal || !modal.isConnected) return;
+            // Loading settings must not replace the current card's access decision.
+            renderSettings(modal, true);
+            access.open(installing);
+        }
+
+        function renderSettings(target, checking) {
             var $modal = $(target);
-            if (!isActivated()) {
+            if (checking || !isActivated()) {
                 $modal.find('.rkrs-df-settings-wrap, .rkrs-af-status').remove();
                 settingsAccessHost = null;
-                if (accessShown.status === 'unactivated') {
-                    if (!form) form = activation.mount(self, target, access.refresh, settingsScope);
+                if (!checking && accessShown.status === 'unactivated') {
+                    if (!form) form = activation.mount(self, target, access.saved, settingsScope);
                     return;
                 }
                 if (form) form.destroy();
                 form = null;
                 var $status = $('<p role="status">').addClass('rkrs-af-status');
-                if (accessShown.status === 'error') {
-                    $status.text(accessShown.activated
-                        ? 'Телефон подтверждён. Не удалось проверить срок доступа. '
-                        : 'Не удалось проверить активацию. ').append(
-                        $('<button type="button">').text('Повторить').on('click', access.refresh));
-                    if (!accessShown.activated && isAccountAdmin()) {
-                        $status.append(' ', $('<a>').attr({ href: CONTACTS.reinstall, target: '_blank', rel: 'noopener noreferrer' })
-                            .text('Подключить интеграцию заново'));
+                if (!checking && accessShown.status === 'error') {
+                    if (accessShown.activated) {
+                        $status.text('Телефон подтверждён. Не удалось проверить срок доступа. ').append(
+                            $('<button type="button">').text('Повторить').one('click', openSettings));
+                    } else {
+                        activation.showError($status[0], accessShown.error, openSettings, isAccountAdmin() && CONTACTS.reinstall);
                     }
                 } else {
-                    $status.text('Проверяем доступ…');
+                    $status.text('Подключаем виджет…');
                 }
                 $modal.append($status);
                 return;
@@ -5614,23 +5627,25 @@ define([
                 return true;
             },
             onInstall: function () {
+                activation.flow(self).installed();
                 void accountLicense.sync(self, 'https://core.rkrs.ru', true);
                 return true;
             },
             bind_actions: function () { requestStart(); return true; },
             settings: function (body) {
                 var target = body && (body.nodeType === 1 ? body : body[0]);
+                if (target && target === settingsTarget && stopWatchingSettings) return true;
                 closeSettings();
+                settingsTarget = target;
                 if (!target) return true;
-                stopWatchingSettings = activation.watchSettings(self, target, function (scope) {
+                stopWatchingSettings = activation.watchSettings(self, target, function (scope, isInstall) {
                     includeCSS();
                     modal = target;
                     settingsScope = scope;
-                    renderSettings(target);
-                    if (self.get_settings().active === 'Y') requestStart();
-                    else access.start();
-                    access.refresh();
-                });
+                    installing = isInstall;
+                    openSettings();
+                    requestStart();
+                }, closeSettings);
                 return true;
             },
             onSave: function () { return true; },

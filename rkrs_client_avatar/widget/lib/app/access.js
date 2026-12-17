@@ -5,7 +5,7 @@ define(['../platform.js'], function (platform) {
     const OFFLINE_MS = 60 * 1000;
     const REINSTALL_URL = platform.coreOrigin + '/oauth/amocrm/start?integration_code=rkrs_client_avatar';
 
-    function createAccess(widget, onChange) {
+    function createAccess(widget, onChange, activated) {
         const uuid = widget.get_settings()?.oauth_client_uuid;
         const key = uuid && 'rkrs_client_avatar:access:' + uuid;
         let status = 'checking';
@@ -27,7 +27,7 @@ define(['../platform.js'], function (platform) {
             pending = true;
             clearTimeout(timer);
             const current = generation;
-            const next = await platform.access(widget);
+            const next = await platform.access(widget, activated);
             if (!running || current !== generation) return;
             pending = false;
             const interval = next === 'active' ? CHECK_MS : OFFLINE_MS;

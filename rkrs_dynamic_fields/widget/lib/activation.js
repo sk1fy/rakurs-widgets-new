@@ -3,9 +3,9 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
     const flows = new WeakMap();
     function flow(widget) {
         if (!flows.has(widget)) {
-            flows.set(widget, activation.create(widget, 'rkrs_dynamic_fields', 'system_contact', contact =>
+            flows.set(widget, activation.create(widget, 'rkrs_dynamic_fields', 'system_contact', (contact, signal) =>
                 platform.core(widget, '/api/v1/widget/activation', contact ? 'POST' : 'GET',
-                    contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode, promo_code: contact.promo_code })));
+                    contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode, promo_code: contact.promo_code }, signal)));
         }
         return flows.get(widget);
     }
@@ -116,5 +116,5 @@ define(['./phone.js', './platform.js', './widget-activation.js'], function (phon
             destroy() { controller.dispose(root); root.remove(); }
         };
     }
-    return { watchSettings: activation.watchSettings, mount, activated: widget => flow(widget).status() };
+    return { watchSettings: activation.watchSettings, showError: activation.showError, mount, flow };
 });

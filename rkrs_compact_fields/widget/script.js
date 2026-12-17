@@ -1,15 +1,10 @@
 define([
-    'jquery',
-    './lib/app/api.js?v=6.2.8',
-    './lib/app/access.js?v=6.2.8',
-    './lib/app/pulse.js?v=6.2.8',
-    './lib/shared/rkrs_activation_form.js?v=6.2.8',
-    './lib/widget-activation.js?v=6.2.8'
-], function ($, createApi, Access, Pulse, ActivationForm, WidgetActivation) {
+    './lib/app/access.js?v=6.2.11',
+    './lib/shared/rkrs_activation_form.js?v=6.2.11',
+    './lib/widget-activation.js?v=6.2.11'
+], function (Access, ActivationForm, WidgetActivation) {
     return function () {
         var self = this;
-
-        self.appName = 'rkrs_compact_fields';
 
         // Где виджет работает: карточки сделки, контакта, компании, покупателя (locations в manifest.json).
         var CARD_AREAS = ['lcard', 'ccard', 'comcard', 'cucard'];
@@ -21,15 +16,14 @@ define([
             ['.linked-form', 'rkrs_compact_fields_linked-form']
         ];
 
-        var api = createApi(function (url, options) { return fetch(url, options); });
         var observer = null;
         var frame = 0;
-        var pulseStarted = false;
         var access = null;
         var summaryWrap = null;  // открытое окно виджета — перерисовываем, когда пришёл ответ сервера
         var closeSettings = function () {};
+        var settingsTarget = null;
         var flow = WidgetActivation.create(self, 'rkrs_compact_fields', 'activation_changed',
-            contact => Access.activation(fetchWithTimeout, settingsSafe().oauth_client_uuid, contact, true));
+            (contact, signal) => Access.activation(fetchWithTimeout, settingsSafe().oauth_client_uuid, contact, true, signal));
 
         function version() {
             try { return typeof self.get_version === 'function' ? String(self.get_version() || '') : ''; } catch (e) { return ''; }
@@ -133,7 +127,7 @@ define([
 
         function syncCard() {
             if (accessStatus() === 'active') markFields(); else unmarkFields();
-            if (accessStatus() === 'error' && isAdmin()) syncStrip(); else removeStrip();
+            if (accessStatus() === 'oauth_revoked' && isAdmin()) syncStrip(); else removeStrip();
         }
 
         function startCard() {
@@ -154,35 +148,6 @@ define([
             removeStrip();
         }
 
-        // Пульс аккаунта для ssd.rkrs.ru — раз в день с браузера (lib/app/pulse.js), как account.js в 6.0.39 и в ДП.
-        function startPulse() {
-            if (pulseStarted) return;
-            pulseStarted = true;
-            try {
-                Pulse.createPulse({
-                    api: api,
-                    appName: self.appName,
-                    account: window.APP.constant('account'),
-                    user: window.APP.constant('user'),
-                    settings: settingsSafe(),
-                    widgetData: settingsSafe(),
-                    today: function () { return new Date().getDate(); },
-                    storage: {
-                        get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
-                        set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
-                    },
-                    // Тот же формат, что у 6.0.39 (jQuery, form-data): сервер разбирает именно его.
-                    post: function (url, data) {
-                        return new Promise(function (resolve) {
-                            $.ajax({ url: url, method: 'POST', data: data, crossDomain: true })
-                                .done(function (res) { resolve(res || null); })
-                                .fail(function () { resolve(null); });
-                        });
-                    }
-                }).run();
-            } catch (e) {}
-        }
-
         function accessStatus() {
             return access ? access.getStatus() : 'checking';
         }
@@ -192,6 +157,7 @@ define([
         }
 
         function fetchWithTimeout(url, init, ms) {
+            if (init.signal) return fetch(url, init);
             var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
             var t = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
             return fetch(url, Object.assign({}, init, ctrl ? { signal: ctrl.signal } : {}))
@@ -207,7 +173,7 @@ define([
             if (access) return access;
             access = Access.createAccess({
                 fetcher: fetchWithTimeout,
-                clientId: settingsSafe().oauth_client_uuid,
+                get clientId() { return settingsSafe().oauth_client_uuid; },
                 onChange: onAccessChange,
                 activated: () => flow.status()
             });
@@ -261,9 +227,8 @@ define([
 
         function summaryHtml(ver, status) {
             var msgs = CONTACTS.messengers.map(function (m) { return link(m.url, m.name, 'rkrs-cmf-msg rkrs-cmf-msg-' + m.key); }).join('');
-            // Сервер не подтвердил — красный блок сверху, то же слово, что в полосе карточки (Максим 27.11.2026:
-            // переавторизация = установка по ссылке). ~~«Требуется переустановка» / «Восстановить виджет»~~ — устарело (было до 27.11.2026).
-            var reinstall = status === 'error' && isAdmin()
+            // Обычный 401 при установке не подтверждает отзыв OAuth.
+            var reinstall = status === 'oauth_revoked' && isAdmin()
                 ? '<div class="rkrs-cmf-block rkrs-cmf-bad"><h2>Виджет выключен: нужна переавторизация</h2>' +
                   '<p>Чтобы названия полей снова были видны целиком, переавторизуйте виджет. Это займёт минуту.</p>' +
                   '<p>' + link(Access.REINSTALL_URL, 'Переавторизоваться', 'rkrs-cmf-restore') + '</p></div>'
@@ -298,13 +263,12 @@ define([
             init: function () {
                 if (settingsSafe().active !== 'Y') return true;
                 start();
-                startPulse();
                 flow.background();
                 return true;
             },
 
             onInstall: function () {
-                flow.background();
+                flow.installed();
                 return true;
             },
 
@@ -315,11 +279,16 @@ define([
             settings: function (modalBody) {
                 includeCSS();
                 var modal = modalBody && modalBody.jquery ? modalBody[0] : modalBody;
+                if (modal && settingsTarget === modal && closeSettings.attached()) return true;
                 closeSettings();
+                settingsTarget = modal;
                 summaryWrap = null;
                 if (!modal) return true;
                 closeSettings = WidgetActivation.freeSettings(self, modal, flow, ActivationForm, 'rkrs-cmf-settings', function (wrap) {
-                    if (settingsSafe().active === 'Y') startAccess().refresh();
+                    if (settingsSafe().active === 'Y') {
+                        if (access) access.refresh();
+                        else startAccess();
+                    }
                     summaryWrap = wrap;
                     wrap.innerHTML = summaryHtml(version(), accessStatus());
                 }, isAdmin() && Access.REINSTALL_URL);
@@ -331,7 +300,9 @@ define([
             },
 
             destroy: function () {
+                settingsTarget = null;
                 closeSettings();
+                flow.close();
                 stopCard();
                 unmarkFields();
                 window.removeEventListener('focus', refreshAfterOAuth);

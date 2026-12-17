@@ -31,7 +31,7 @@
         function sync(status) {
             var list = document.querySelector(LIST);
             var mine = document.querySelector('.rkrs-cav-notice');
-            if (status !== 'error' || !list || !deps.isAdmin()) {
+            if (status !== 'oauth_revoked' || !list || !deps.isAdmin()) {
                 if (mine) mine.parentNode.removeChild(mine);
                 return;
             }

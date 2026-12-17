@@ -10,12 +10,15 @@ define(['jquery'], function ($) {
     const pending = new Map();
     const waiting = new Map();
     const drafts = new Map();
-    const confirmed = new Set();
 
-    function watchSettings(widget, target, ready) {
+    function watchSettings(widget, target, ready, closed) {
         const scope = target.closest('.modal, .modal-window, .widget-settings') ||
             target.closest('.widget_settings_block') || target;
+        let installing = false;
         const observer = new MutationObserver(check);
+        const removal = closed && new MutationObserver(() => {
+            if (!target.isConnected) closed();
+        });
         function visible(selector) {
             return Array.from(scope.querySelectorAll(selector)).some(button => {
                 for (let node = button; node; node = node.parentElement) {
@@ -34,16 +37,20 @@ define(['jquery'], function ($) {
             }
         }
         function check() {
-            if (visible('.js-widget-install')) return;
-            if (widget.get_settings().active !== 'Y' && !visible(saveButton) && !visible('.js-widget-disable')) return;
+            if (visible('.js-widget-install')) { installing = true; return; }
+            let active;
+            try { active = widget.get_settings()?.active === 'Y'; } catch (_) { /* SDK not ready. */ }
+            if (!active && !visible(saveButton) && !visible('.js-widget-disable')) return;
             observer.disconnect();
             scope.classList.add('rkrs-activated-settings');
             scope.addEventListener?.('click', guardSave, true);
-            ready(scope);
+            ready(scope, installing || !active);
         }
         observer.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+        removal?.observe(document.documentElement, { childList: true, subtree: true });
         check();
         return () => {
+            removal?.disconnect();
             observer.disconnect();
             scope.removeEventListener?.('click', guardSave, true);
             scope.classList.remove('rkrs-activated-settings');
@@ -86,11 +93,154 @@ define(['jquery'], function ($) {
         return button;
     }
 
+    const pauses = [500, 1000, 2000];
+    const startupLimit = 12000;
+
+    function transient(error, installing) {
+        if (error.code === 'activation_token_unavailable') return true;
+        if (['permission_denied', 'oauth_revoked', 'signature_invalid', 'material_mismatch',
+            'replay', 'account_mismatch', 'activation_changed'].includes(error.code)) return false;
+        if ([408, 429, 500, 502, 503, 504].includes(error.status)) return true;
+        if (error.code === 'activation_fetch_failed' || error.name === 'TypeError' ||
+            error.name === 'TimeoutError' || error.name === 'AbortError') return true;
+        return installing && ([401, 403].includes(error.status) || error.code === 'activation_unavailable');
+    }
+
+    function retryTime(error) {
+        if (![429, 503].includes(error.status) || !error.retryAfter) return 0;
+        const value = error.retryAfter.trim();
+        return /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value) || 0;
+    }
+
+    // A normal access check has one attempt. Opening settings can adopt it,
+    // including elapsed time, without starting another token request.
+    function createProbe(read, context) {
+        let job;
+        let blockedUntil = 0;
+        let blockedContext;
+        let installUntil = 0;
+
+        function cancel() {
+            if (!job) return;
+            const previous = job;
+            job = null;
+            previous.controller.abort();
+        }
+
+        function run(interactive, installing) {
+            const identity = context();
+            if (job && job.identity && job.identity !== identity) cancel();
+            if (job) {
+                if (interactive) {
+                    job.interactive = true;
+                    job.installing = installing;
+                }
+                return job.promise;
+            }
+            const controller = new AbortController();
+            const signal = controller.signal;
+            const deadline = Date.now() + startupLimit;
+            const state = job = { identity, controller, interactive, installing };
+            let timer;
+            const timeout = setTimeout(() => controller.abort(), startupLimit);
+            const aborted = new Promise((_, reject) => {
+                signal.addEventListener('abort', () => reject(Error('Проверка прервана.')), { once: true });
+            });
+            async function poll() {
+                for (let i = 0; ; i++) {
+                    signal.throwIfAborted();
+                    const next = context();
+                    if ((state.identity && state.identity !== next) || Date.now() >= deadline) throw Error('Проверка прервана.');
+                    // The first usable UUID fixes the scope for the remaining attempts.
+                    if (!state.identity) state.identity = next;
+                    try {
+                        if (!next) throw Object.assign(Error('Ожидаем подключения amoCRM.'), {
+                            code: 'activation_token_unavailable'
+                        });
+                        if (blockedContext === next && blockedUntil > Date.now()) {
+                            throw Object.assign(Error(), { blockedUntil });
+                        }
+                        const result = await read(next, signal);
+                        signal.throwIfAborted();
+                        if (Date.now() >= deadline) throw Error('Время проверки истекло.');
+                        return result;
+                    } catch (error) {
+                        signal.throwIfAborted();
+                        const until = retryTime(error);
+                        if (until > Date.now()) {
+                            blockedUntil = error.blockedUntil = until;
+                            blockedContext = state.identity;
+                        }
+                        const delay = Math.max(pauses[i] || 0, until - Date.now());
+                        if (!state.interactive || i === pauses.length || !transient(error, state.installing || Date.now() < installUntil) ||
+                            Date.now() + delay >= deadline) throw error;
+                        await new Promise(resolve => { timer = setTimeout(resolve, delay); });
+                    }
+                }
+            }
+            state.promise = Promise.race([poll(), aborted]).finally(() => {
+                clearTimeout(timeout);
+                clearTimeout(timer);
+                if (job === state) job = null;
+            });
+            return state.promise;
+        }
+        return {
+            run, cancel,
+            installed() { installUntil = Date.now() + startupLimit; }
+        };
+    }
+
+    function showError(host, error, retry, reconnect) {
+        if (error.code === 'permission_denied') {
+            host.textContent = 'Недостаточно прав для проверки активации. Обратитесь к администратору.';
+            return;
+        }
+        if (error.code === 'oauth_revoked') {
+            host.textContent = reconnect ? 'Подключение отозвано. ' : 'Подключение отозвано. Обратитесь к администратору.';
+            if (reconnect) {
+                const link = document.createElement('a');
+                link.href = reconnect;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = 'Восстановить подключение';
+                host.appendChild(link);
+            }
+            return;
+        }
+        host.textContent = 'Не удалось проверить подключение. ';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'button-input';
+        button.textContent = 'Повторить';
+        button.onclick = () => {
+            if (button.disabled || !button.isConnected) return;
+            if (Date.now() < error.blockedUntil) {
+                button.textContent = 'Повторить после ' + new Date(error.blockedUntil).toLocaleTimeString('ru-RU');
+                return;
+            }
+            button.disabled = true;
+            retry();
+        };
+        host.appendChild(button);
+    }
+
     function create(widget, product, field, request) {
         const settings = () => widget.get_settings();
         const key = () => keyFor(widget, product);
         const changed = () => Error('Установка изменилась. Откройте настройки и подтвердите данные заново.');
-        let current;
+        let current, opening;
+        let readyUntil = 0;
+
+        function installed() {
+            probe.installed();
+            background();
+        }
+        function identity() {
+            try { return settings()?.oauth_client_uuid ? key() : null; }
+            catch (_) { return null; }
+        }
+        const probe = createProbe(check, identity);
 
         function matches(id) {
             const value = settings();
@@ -107,7 +257,7 @@ define(['jquery'], function ($) {
 
         function background() {
             if (!waiting.size) return;
-            const waiter = waiting.get(key());
+            const waiter = waiting.get(identity());
             if (waiter && matches(waiter.id)) waiter.resolve();
         }
 
@@ -179,15 +329,14 @@ define(['jquery'], function ($) {
             }
         }
 
-        async function check(k) {
-            const result = await request();
+        async function check(k, signal) {
+            const result = await request(undefined, signal);
+            signal?.throwIfAborted();
             if (key() !== k) throw changed();
             if (typeof result?.activated !== 'boolean') throw Error('Сервер не подтвердил состояние активации.');
             if (result.activated) {
-                confirmed.add(k);
                 write(k, null);
             } else {
-                confirmed.delete(k);
                 if (!waiting.has(k)) expected.delete(k);
                 if (typeof result.episode !== 'string' || !result.episode) throw Error('Не удалось проверить установку. Повторите попытку.');
                 const draft = read(k);
@@ -196,31 +345,51 @@ define(['jquery'], function ($) {
             return { key: k, activated: result.activated, episode: result.episode };
         }
 
-        async function status() {
-            const k = key();
+        function close() {
+            current = null;
+            readyUntil = 0;
+            opening = null;
+            probe.cancel();
+        }
+
+        function open(installing) {
             background();
-            try {
-                current = await check(k);
-                return current.activated && nativeSaved(k);
-            } catch (error) {
-                if (settings().active !== 'Y' && !confirmed.has(k) && error.code === 'activation_token_unavailable') {
-                    current = { key: k, activated: false };
-                    return false;
-                }
-                throw error;
+            current = null;
+            readyUntil = 0;
+            const task = probe.run(true, installing).then(result => {
+                if (opening !== task || result.key !== key()) throw changed();
+                current = result;
+                const ready = result.activated && nativeSaved(result.key);
+                if (ready) readyUntil = Date.now() + 1000;
+                return ready;
+            });
+            opening = task;
+            return task;
+        }
+
+        async function status() {
+            background();
+            // Share the result with an immediate access refresh only in this window.
+            // While a form or retry is visible, focus must not start another cycle.
+            if (opening && (!readyUntil || Date.now() < readyUntil)) {
+                if (current && current.key !== identity()) throw changed();
+                return opening;
             }
+            opening = null;
+            const result = await probe.run(false, false);
+            if (result.key !== key()) throw changed();
+            current = result;
+            return result.activated && nativeSaved(result.key);
         }
 
         // Capture the form's identity once. Periodic checks must never rebind consent.
         function bind(host, scope, done) {
             const form = current;
             if (!form) throw changed();
-            let k = form.key;
-            let episode = form.episode;
+            const k = form.key;
+            const episode = form.episode;
             async function submit(contact) {
-                // amoCRM may only populate the UUID after the form appeared.
-                if (!episode && k === keyFor(widget, product, null)) k = key();
-                if (key() !== k) throw changed();
+                if (!host.isConnected || key() !== k) throw changed();
                 if (pending.has(k)) return pending.get(k);
                 const task = (async () => {
                     // A retry may follow a lost response to a successful POST.
@@ -232,24 +401,28 @@ define(['jquery'], function ($) {
                         }
                         throw error;
                     }
+                    if (!host.isConnected) throw changed();
                     if (!fresh.activated) {
                         if (!contact || (episode && episode !== fresh.episode)) throw changed();
-                        episode = fresh.episode;
                         const draft = { contact, episode: fresh.episode, expires: Date.now() + 600000 };
                         write(k, draft);
                         try {
                             const result = await request({ ...contact, episode: fresh.episode });
                             if (key() !== k || result?.activated !== true) throw Error('Сервер не подтвердил активацию. Повторите попытку.');
                         } catch (error) {
-                            write(k, { ...draft, error: error.message });
+                            if (error.code === 'activation_changed') write(k, null);
+                            else write(k, { ...draft, error: error.message });
                             throw error;
                         }
-                        confirmed.add(k);
                         write(k, null);
                     }
                     if (!nativeSaved(k)) {
                         if (!host.isConnected) throw changed();
                         await waitForSave(host, scope, k, window.crypto.randomUUID());
+                    }
+                    if (opening && host.isConnected && key() === k) {
+                        readyUntil = Date.now() + 1000;
+                        opening = Promise.resolve(true);
                     }
                     return true;
                 })().finally(() => pending.delete(k));
@@ -283,47 +456,41 @@ define(['jquery'], function ($) {
             if (draft?.episode && draft.episode === current?.episode) return { ...draft.contact, error: draft.error };
             return settings();
         }
-        return { status, bind, initial, background, dispose };
+        return { status, open, close, bind, initial, background, installed, dispose };
     }
 
     function freeSettings(widget, target, flow, form, className, success, reconnect) {
-        let wrap;
-        async function render(scope) {
-            wrap.textContent = 'Проверяем активацию…';
+        let wrap, closed = false;
+        async function render(scope, installing) {
+            wrap.textContent = 'Подключаем виджет…';
             const done = () => { if (wrap.isConnected) success(wrap); };
             try {
-                if (await flow.status()) return done();
+                if (await flow.open(installing)) return done();
                 if (!wrap.isConnected) return;
                 const submit = flow.bind(wrap, scope, done);
                 if (submit) form.mount(wrap, submit, done, flow.initial());
             } catch (error) {
-                if (!wrap.isConnected) return;
-                wrap.textContent = (error.message || 'Не удалось проверить активацию.') + ' ';
-                const retry = document.createElement('button');
-                retry.type = 'button';
-                retry.className = 'button-input';
-                retry.textContent = 'Повторить';
-                retry.onclick = () => render(scope);
-                wrap.appendChild(retry);
-                if (reconnect && [401, 403].includes(error.status)) {
-                    const link = document.createElement('a');
-                    link.href = reconnect;
-                    link.target = '_blank';
-                    link.rel = 'noopener noreferrer';
-                    link.textContent = 'Восстановить подключение';
-                    wrap.append(' ', link);
-                }
+                if (wrap.isConnected) showError(wrap, error, () => render(scope, installing), reconnect);
             }
         }
-        const stop = watchSettings(widget, target, scope => {
+        function close() {
+            if (closed) return;
+            closed = true;
+            flow.close();
+            flow.dispose(wrap);
+            stop();
+            wrap?.remove();
+        }
+        const stop = watchSettings(widget, target, (scope, installing) => {
             wrap = document.createElement('div');
             wrap.className = className;
             const fields = target.querySelector('.widget_settings_block__fields, #widget_settings__fields_wrapper');
             if (fields) fields.before(wrap); else target.appendChild(wrap);
-            void render(scope);
-        });
-        return () => { flow.dispose(wrap); stop(); wrap?.remove(); };
+            void render(scope, installing);
+        }, close);
+        close.attached = () => !closed && (!wrap || wrap.isConnected);
+        return close;
     }
 
-    return { watchSettings, create, freeSettings };
+    return { watchSettings, create, freeSettings, showError };
 });

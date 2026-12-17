@@ -25,13 +25,14 @@ function setupSettings(activate) {
             return showSave && selector.includes('js-widget-save') ? save : null;
         },
     };
-    const sdk = { get_settings: () => ({ active: 'Y' }) };
+    const sdk = { get_settings: () => ({ active: 'Y', oauth_client_uuid: 'client' }) };
     let shared;
     const env = {
+        AbortController,
+        setTimeout: (fn, ms) => setTimeout(fn, ms === 12000 ? ms : 0),
+        clearTimeout,
         getComputedStyle: () => ({}),
         define: (_, factory) => factory(
-            {},
-            () => ({}),
             {
                 activation: async (_, __, contact) => {
                     requests.push(contact ? 'POST' : 'GET');
@@ -39,7 +40,6 @@ function setupSettings(activate) {
                 },
                 createAccess: () => ({ start() {}, refresh() {}, getStatus: () => 'active' }),
             },
-            {},
             { mount: (host, submit, success, saved) => forms.push({ submit, success, saved }) },
             shared,
         ).call(sdk),
@@ -72,7 +72,7 @@ function setupSettings(activate) {
         get saveClicks() { return saveClicks; },
         showInstalledControls() { showSave = false; showDisable = true; },
         async open() {
-            sdk.callbacks.settings(modal);
+            sdk.callbacks.settings({ ...modal });
             await new Promise((resolve) => setImmediate(resolve));
         },
     };
@@ -102,7 +102,7 @@ test('an installed widget submits to Core without closing amoCRM settings and re
     assert.equal(settings.saveClicks, 0);
     assert.equal(stored.size, 0);
 
-    sdk.get_settings = () => ({ active: 'Y' });
+    sdk.get_settings = () => ({ active: 'Y', oauth_client_uuid: 'client' });
     await settings.open();
     assert.equal(forms.length, 2, 'a confirmed installation must reopen without the form');
     assert.match(panels.at(-1).innerHTML, /Настраивать ничего не нужно/);
@@ -119,21 +119,24 @@ test('a lost token after confirmed activation shows a retry without presenting t
     });
     await settings.open();
     tokenAvailable = false;
-    settings.sdk.get_settings = () => ({ active: 'N' });
+    settings.sdk.get_settings = () => ({ active: 'N', oauth_client_uuid: 'client' });
     await settings.open();
     assert.equal(settings.forms.length, 0);
-    assert.match(settings.panels.at(-1).textContent, /Токен недоступен/);
-    assert.deepEqual(settings.requests, ['GET', 'GET']);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.match(settings.panels.at(-1).textContent, /Не удалось проверить подключение/);
+    assert.deepEqual(settings.requests, Array(5).fill('GET'));
 });
 
-test('the first installation can show the form before amoCRM authorizes the widget', async () => {
+test('the first installation waits for authorization without showing a form', async () => {
     const settings = setupSettings(async () => {
         throw Object.assign(new Error('Токен пока недоступен'), { code: 'activation_token_unavailable' });
     });
     settings.sdk.get_settings = () => ({});
     await settings.open();
-    assert.equal(settings.forms.length, 1);
-    assert.deepEqual(settings.requests, ['GET']);
+    assert.equal(settings.forms.length, 0);
+    assert.match(settings.panels.at(-1).textContent, /Подключаем виджет/);
+    assert.deepEqual(settings.requests, []);
+    settings.sdk.callbacks.settings(null);
 });
 
 test('a failed status check on an installed widget keeps the error instead of showing the form', async () => {
@@ -142,14 +145,14 @@ test('a failed status check on an installed widget keeps the error instead of sh
         if (error) throw error;
         return true;
     });
-    settings.sdk.get_settings = () => ({});
+    settings.sdk.get_settings = () => ({ oauth_client_uuid: 'client' });
     settings.showInstalledControls();
     await settings.open();
     assert.equal(settings.forms.length, 0);
-    assert.match(settings.panels.at(-1).textContent, /Не удалось связаться с сервером/);
+    assert.match(settings.panels.at(-1).textContent, /Не удалось проверить подключение/);
 
     error = null;
-    settings.sdk.get_settings = () => ({ active: 'Y' });
+    settings.sdk.get_settings = () => ({ active: 'Y', oauth_client_uuid: 'client' });
     await settings.open();
     assert.equal(settings.forms.length, 0);
     assert.match(settings.panels.at(-1).innerHTML, /Настраивать ничего не нужно/);
