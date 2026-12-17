@@ -7,6 +7,7 @@ on:
       - 'rkrs_client_avatar/**'
       - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
+      - 'shared/widget-activation*'
   push:
     branches: [main]
     paths:
@@ -14,6 +15,7 @@ on:
       - 'rkrs_client_avatar/**'
       - 'rkrs_dynamic_fields/**'
       - 'shared/account-license.js'
+      - 'shared/widget-activation*'
 
 permissions:
   contents: read
@@ -37,6 +39,9 @@ jobs:
         with:
           node-version: '24'
       - run: node --test tests/*.test.cjs
+      - name: Check shared activation timing
+        if: matrix.widget == 'rkrs_dynamic_fields'
+        run: node --test ../shared/widget-activation.test.cjs
       - run: find widget -name '*.js' -print0 | xargs -0 -n 1 node --check
       - run: python3 pack.py
       - run: unzip -tq dist/widget.zip

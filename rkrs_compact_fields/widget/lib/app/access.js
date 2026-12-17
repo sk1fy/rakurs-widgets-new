@@ -10,25 +10,37 @@
     var CHECK_MS = 30 * 60 * 1000;
     var OFFLINE_MS = 60 * 1000;
     var TIMEOUT_MS = 10000;
+    var TOKEN_MESSAGE = 'amoCRM не выдала разрешение на запрос. Откройте настройки виджета и повторите.';
+    var NETWORK_MESSAGE = 'Не удалось связаться с amoCRM или сервером виджета. Попробуйте ещё раз.';
     var REINSTALL_URL = CORE + '/oauth/amocrm/start?integration_code=rkrs_compact_fields';
     var CLIENT_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-    async function coreRequest(fetcher, clientId, path, method, input) {
+    async function coreRequest(fetcher, clientId, path, method, input, signal) {
+        signal?.throwIfAborted();
         if (!CLIENT_ID.test(clientId || '')) return null;
         var tokenResponse = await fetcher('/ajax/v2/integrations/' + clientId + '/disposable_token', {
             credentials: 'same-origin',
+            signal: signal,
             cache: 'no-store',
             headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' }
         }, TIMEOUT_MS);
         if (!tokenResponse.ok) {
-            if (tokenResponse.status === 429 || tokenResponse.status >= 500) throw new Error('amoCRM token service unavailable');
-            return null;
+            if (path !== '/api/v1/widget/activation') return null;
+        // During installation amoCRM can return 400 before issuing a disposable token.
+            var unavailable = [400, 401, 403, 404].includes(tokenResponse.status);
+            throw Object.assign(new Error(unavailable ? TOKEN_MESSAGE : NETWORK_MESSAGE), {
+                code: unavailable ? 'activation_token_unavailable' : undefined,
+                status: tokenResponse.status,
+                retryAfter: tokenResponse.headers.get('Retry-After')
+            });
         }
-        var token = (await tokenResponse.json()).token;
+        var token = (await tokenResponse.json().catch(() => null))?.token;
+        signal?.throwIfAborted();
         if (typeof token !== 'string' || !token) return null;
 
         var options = {
             method: method,
+            signal: signal,
             credentials: 'omit',
             cache: 'no-store',
             headers: { 'X-Auth-Token': token, Accept: 'application/json' }
@@ -44,20 +56,28 @@
         var response = await coreRequest(fetcher, clientId, '/api/v1/widget/connection', 'GET');
         if (!response) return 'offline';
         if (response.status === 204) return 'active';
-        if (response.status === 401 || response.status === 403) return 'error';
+        if (response.status === 401 || response.status === 403) {
+            var reason = await response.json().catch(() => null);
+            return reason?.error?.code === 'oauth_revoked' ? 'oauth_revoked' : 'error';
+        }
         return 'offline';
     }
 
-    async function activation(fetcher, clientId, contact, details) {
+    async function activation(fetcher, clientId, contact, details, signal) {
         var input = contact && { name: contact.name, phone: contact.phone, consent_version: 'contact-v1', episode: contact.episode };
         var response;
         try {
-            response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input);
-        } catch (_) {
-            throw new Error('Не удалось связаться с amoCRM или сервером виджета. Попробуйте ещё раз.');
+            response = await coreRequest(fetcher, clientId, '/api/v1/widget/activation', input ? 'POST' : 'GET', input, signal);
+        } catch (error) {
+            if (signal?.aborted || error?.status) throw error;
+            // A rejected CORS preflight hides the HTTP status from fetch.
+            if (!input && error?.name === 'TypeError') {
+                throw Object.assign(new Error(NETWORK_MESSAGE), { code: 'activation_fetch_failed' });
+            }
+            throw new Error(NETWORK_MESSAGE);
         }
         if (!response) {
-            throw Object.assign(new Error('amoCRM не выдала разрешение на запрос. Откройте настройки виджета и повторите.'), {
+            throw Object.assign(new Error(TOKEN_MESSAGE), {
                 code: 'activation_token_unavailable'
             });
         }
@@ -69,10 +89,10 @@
             if (problem?.code === 'invalid_activation_contact') message = 'Проверьте имя и номер телефона.';
             if (problem?.code === 'activation_profile_unavailable') message = 'Не удалось получить профиль пользователя из amoCRM. Попробуйте ещё раз.';
             if (response.status === 401 || response.status === 403 || problem?.code === 'activation_unavailable') {
-                message = 'Сервер не подтвердил доступ к установке. Попросите администратора проверить подключение виджета.';
+                message = 'Сервер не подтвердил доступ к установке.';
             }
             if (CLIENT_ID.test(problem?.request_id || '')) message += ' Код запроса: ' + problem.request_id;
-            throw Object.assign(new Error(message), { code: problem?.code, status: response.status });
+            throw Object.assign(new Error(message), { code: problem?.code, status: response.status, retryAfter: response.headers.get('Retry-After') });
         }
         if (typeof result?.activated !== 'boolean') throw new Error('Сервер не подтвердил состояние активации. Попробуйте ещё раз.');
         return details ? result : result.activated;
@@ -129,7 +149,7 @@
                     if (next !== 'active' || !options.activated) return next;
                     return await options.activated() ? 'active' : 'inactive';
                 })
-                .catch(function () { return 'offline'; })
+                .catch(function (error) { return error.code === 'oauth_revoked' ? 'oauth_revoked' : 'offline'; })
                 .then(function (next) {
                     if (!running || current !== generation) return;
                     // Уже было подтверждено — разовый сбой связи не сбрасывает «active».

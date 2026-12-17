@@ -25,8 +25,9 @@ test('Core confirms the installation using a fresh amoCRM token per check', asyn
     assert.equal(REINSTALL_URL, 'https://core.rkrs.ru/oauth/amocrm/start?integration_code=rkrs_compact_fields');
 });
 
-test('only explicit Core auth denials request reauthorization', async () => {
+test('only confirmed OAuth loss offers reauthorization', async () => {
     const cases = [
+        [401, { error: { code: 'oauth_revoked' } }, 'oauth_revoked'],
         [401, { error: { code: 'unauthenticated' } }, 'error'],
         [403, { error: { code: 'permission_denied' } }, 'error'],
         [429, { error: { code: 'rate_limited' } }, 'offline'],
@@ -106,4 +107,25 @@ test('activation exposes a stable diagnostic and a request ID without echoing co
         { code: 'activation_token_unavailable', message: /amoCRM не выдала разрешение/ });
     await assert.rejects(activation(async () => new Response(null, { status: 503 }), clientId, contact),
         /Не удалось связаться/);
+});
+
+test('activation propagates Retry-After from the SDK and Core and stops after cancellation', async () => {
+    const { activation } = require('../widget/lib/app/access.js');
+    const controller = new AbortController();
+    const calls = [];
+    const fetcher = async (url, init) => {
+        calls.push(url);
+        assert.equal(init.signal, controller.signal);
+        if (calls.length === 1) return new Response(null, { status: 429, headers: { 'Retry-After': '2' } });
+        if (url === sdkPath) {
+            if (calls.length === 4) controller.abort();
+            return Response.json({ token: 'fresh' });
+        }
+        return Response.json({ error: { code: 'busy' } }, { status: 503, headers: { 'Retry-After': '9' } });
+    };
+    const read = () => activation(fetcher, clientId, undefined, true, controller.signal);
+    await assert.rejects(read(), { status: 429, retryAfter: '2' });
+    await assert.rejects(read(), { status: 503, code: 'busy', retryAfter: '9' });
+    await assert.rejects(read(), { name: 'AbortError' });
+    assert.deepEqual(calls, [sdkPath, sdkPath, 'https://core.rkrs.ru/api/v1/widget/activation', sdkPath]);
 });

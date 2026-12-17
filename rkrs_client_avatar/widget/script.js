@@ -1,12 +1,12 @@
 define([
-    './lib/app/api.js?v=2.0.9',
-    './lib/app/inbox.js?v=2.0.9',
-    './lib/app/access.js?v=2.0.9',
-    './lib/app/notice.js?v=2.0.9',
-    './lib/shared/rkrs_activation_form.js?v=2.0.9',
-    './lib/platform.js?v=2.0.9',
-    './lib/account-license.js?v=2.0.9',
-    './lib/widget-activation.js?v=2.0.9'
+    './lib/app/api.js?v=2.0.11',
+    './lib/app/inbox.js?v=2.0.11',
+    './lib/app/access.js?v=2.0.11',
+    './lib/app/notice.js?v=2.0.11',
+    './lib/shared/rkrs_activation_form.js?v=2.0.11',
+    './lib/platform.js?v=2.0.11',
+    './lib/account-license.js?v=2.0.11',
+    './lib/widget-activation.js?v=2.0.11'
 ], function (createApi, createInbox, Access, createNotice, ActivationForm, Platform, accountLicense, WidgetActivation) {
     return function () {
         var self = this;
@@ -18,7 +18,8 @@ define([
         var notice = null;
         var summaryWrap = null;
         var closeSettings = function () {};
-        var flow = WidgetActivation.create(self, 'rkrs_client_avatar', 'config', contact => Platform.activation(self, contact, true));
+        var settingsTarget = null;
+        var flow = WidgetActivation.create(self, 'rkrs_client_avatar', 'config', (contact, signal) => Platform.activation(self, contact, true, signal));
 
         function version() {
             try { return typeof self.get_version === 'function' ? String(self.get_version() || '') : ''; } catch (e) { return ''; }
@@ -47,7 +48,7 @@ define([
         }
 
         function isInstalled() {
-            return self.get_settings()?.active === 'Y';
+            try { return self.get_settings()?.active === 'Y'; } catch (_) { return false; }
         }
 
         // Администратор или владелец аккаунта — как в «Динамических полях» и «Счётчике» (user_rights.is_admin / is_owner).
@@ -82,7 +83,7 @@ define([
         function start() {
             if (!access) {
                 notice = createNotice({ isAdmin: isAdmin, reinstallUrl: Access.REINSTALL_URL });
-                access = Access.createAccess(self, onAccessChange);
+                access = Access.createAccess(self, onAccessChange, flow.status);
                 observer = new MutationObserver(function () { if (inbox) inbox.scan(); notice.sync(accessStatus()); });
                 observer.observe(document.body, { childList: true, subtree: true });
                 access.start();
@@ -130,8 +131,8 @@ define([
 
         function summaryHtml(ver, status) {
             var msgs = CONTACTS.messengers.map(function (m) { return link(m.url, m.name, 'rkrs-cav-msg rkrs-cav-msg-' + m.key); }).join('');
-            // Сервер не подтвердил — красный блок сверху и «Восстановить виджет» (как в «Счётчике»), без оплаты: виджет FREE.
-            var reinstall = status === 'error' && isAdmin()
+            // Обычный 401 при установке не подтверждает отзыв OAuth.
+            var reinstall = status === 'oauth_revoked' && isAdmin()
                 ? '<div class="rkrs-cav-block rkrs-cav-bad"><h2>Требуется переустановка виджета</h2>' +
                   '<p>Core отклонил подключение. Переустановите виджет для этого аккаунта.</p>' +
                   '<p>' + link(Access.REINSTALL_URL, 'Восстановить виджет', 'rkrs-cav-restore') + '</p></div>'
@@ -159,7 +160,6 @@ define([
             if (!wrap.isConnected) return;
             summaryWrap = wrap;
             onAccessChange();
-            if (access) void access.refresh();
         }
 
         self.callbacks = {
@@ -176,7 +176,7 @@ define([
             },
 
             onInstall: function () {
-                flow.background();
+                flow.installed();
                 void accountLicense.sync(self, Platform.coreOrigin, true);
                 return true;
             },
@@ -188,11 +188,16 @@ define([
             settings: function (modalBody) {
                 includeCSS();
                 var modal = modalBody && modalBody.jquery ? modalBody[0] : modalBody;
+                if (modal && settingsTarget === modal && closeSettings.attached()) return true;
                 closeSettings();
+                settingsTarget = modal;
                 summaryWrap = null;
                 if (!modal) return true;
                 closeSettings = WidgetActivation.freeSettings(self, modal, flow, ActivationForm, 'rkrs-cav-settings', function (wrap) {
-                    if (isInstalled()) start();
+                    if (isInstalled()) {
+                        if (access) void access.refresh();
+                        else start();
+                    }
                     showSummary(wrap);
                 }, isAdmin() && Access.REINSTALL_URL);
                 return true;
@@ -203,7 +208,9 @@ define([
             },
 
             destroy: function () {
+                settingsTarget = null;
                 closeSettings();
+                flow.close();
                 summaryWrap = null;
                 stop();
             }

@@ -16,7 +16,7 @@ function fixture({ activated = false, pendingPhone, access, activationResponse }
         id: 'test-marker', expires: Date.now() + 10000, afterSave: true, contact: { name: 'Анна', phone: pendingPhone }
     }));
     const env = {
-        AbortSignal, clearTimeout, setTimeout,
+        AbortSignal, AbortController, clearTimeout, setTimeout,
         window: { APP: { constant: key => ({ id: key === 'user' ? 12 : 42 }) } },
         sessionStorage: { getItem: key => session.get(key), removeItem: key => session.delete(key) },
         async fetch(url, options) {
@@ -130,4 +130,32 @@ test('installation controls stay native until amoCRM offers to save the contact,
     assert.ok(classes.has('rkrs-activated-settings'));
     stop();
     assert.equal(classes.size, 0);
+});
+
+test('activation transport forwards cancellation, readiness errors and Retry-After without extra requests', async () => {
+    const controller = new AbortController();
+    const widget = { get_settings: () => ({ oauth_client_uuid: integration }) };
+    const calls = [];
+    const path = '/api/v1/widget/activation';
+    let platform;
+    vm.runInNewContext(readFileSync(require.resolve('../widget/lib/platform.js'), 'utf8'), {
+        AbortSignal,
+        define: (_, factory) => { platform = factory({}); },
+        async fetch(url, options) {
+            calls.push(url);
+            assert.equal(options.signal, controller.signal);
+            if (url.endsWith('/disposable_token')) {
+                if (calls.length === 1) return new Response(null, { status: 401 });
+                if (calls.length === 4) controller.abort();
+                return Response.json({ token: 'fresh' });
+            }
+            return Response.json({ error: { code: 'busy' } }, { status: 503, headers: { 'Retry-After': '3' } });
+        }
+    });
+    const read = () => platform.core(widget, path, 'GET', undefined, controller.signal);
+    await assert.rejects(read(), { code: 'activation_token_unavailable', status: 401 });
+    await assert.rejects(read(), { code: 'busy', status: 503, retryAfter: '3' });
+    await assert.rejects(read(), { name: 'AbortError' });
+    const sdkPath = '/ajax/v2/integrations/' + integration + '/disposable_token';
+    assert.deepEqual(calls, [sdkPath, sdkPath, 'https://core.rkrs.ru' + path, sdkPath]);
 });
