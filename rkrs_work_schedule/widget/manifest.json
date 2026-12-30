@@ -1,0 +1,31 @@
+{
+  "widget": {
+    "name": "widget.name",
+    "description": "widget.description",
+    "short_description": "widget.short_description",
+    "version": "2.0.0",
+    "interface_version": 2,
+    "init_once": false,
+    "installation": true,
+    "locale": [
+      "ru"
+    ],
+    "support": {
+      "email": "amo@rkrs.ru"
+    }
+  },
+  "locations": [
+    "settings",
+    "advanced_settings"
+  ],
+  "advanced": {
+    "title": "advanced.title"
+  },
+  "settings": {
+    "connection": {
+      "name": "settings.connection",
+      "type": "custom",
+      "required": false
+    }
+  }
+}

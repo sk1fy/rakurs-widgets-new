@@ -8,7 +8,10 @@
 | `rkrs_activity_panel/web-panel/` | [Веб-панель «Контроль активности 2.0» (React)](rkrs_activity_panel/web-panel/README.md) | `npm ci`, `npm run dev:fixtures`, `npm test`, `npm run build` |
 | `rkrs_activity_panel/frontend/` | [Прототип аналитики дня, недели и месяца](rkrs_activity_panel/frontend/README.md) | `npm ci`, `npm run dev`, `npm test`, `npm run build` |
 | `rkrs_activity_panel/widget-app/` | [MVP виджета сотрудников amoCRM и симулятор](rkrs_activity_panel/widget-app/README.md) | `npm ci`, `npm run dev`, `npm test`, `npm run build:preview` |
-| `rkrs_lead_distribution/widget-app/` | [Рабочий виджет распределения](rkrs_lead_distribution/widget-app/README.md) | `npm ci`, `npm run dev`, `npm test`, `npm run build:preview` |
+| `rkrs_work_schedule/` | [График работы · Workforce](rkrs_work_schedule/README.md) | `python3 pack.py` |
+| `rkrs_lead_distribution_v2/` | [Распределение сделок · Workforce](rkrs_lead_distribution_v2/README.md) | `python3 pack.py` |
+| `shared/workforce/` | [Общие компоненты и браузерные тесты Workforce](shared/workforce/README.md) | `npm ci`, `npx playwright install chromium`, `npm test` |
+| `rkrs_lead_distribution/widget-app/` | [Распределение сделок · прежняя версия](rkrs_lead_distribution/widget-app/README.md) | `npm ci`, `npm run dev`, `npm test`, `npm run build:preview` |
 | `rkrs_compact_fields/` | [Удобные поля для карточек amoCRM](rkrs_compact_fields/README.md) | `python3 pack.py` |
 | `rkrs_dynamic_fields/` | [Динамические поля для карточек amoCRM](rkrs_dynamic_fields/README.md) | `python3 pack.py` |
 | `rkrs_lead_notasks/` | [Контроль карточек без задач](rkrs_lead_notasks/README.md) | `npm test`, `npm run check`; [сборка и подключение](rkrs_lead_notasks/MVP-SETUP.md) |
